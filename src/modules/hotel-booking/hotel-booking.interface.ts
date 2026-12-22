@@ -6,4 +6,6 @@ export interface CreateHotelBookingInput {
   guests: number;
   guestName?: string;
   guestPhone?: string;
+  /** Optional trip plan this stay belongs to. */
+  tourPlanId?: string;
 }

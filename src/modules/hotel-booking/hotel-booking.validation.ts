@@ -13,6 +13,7 @@ export const HotelBookingValidation = {
       guests: z.coerce.number().int().min(1).max(60),
       guestName: z.string().trim().min(2).optional(),
       guestPhone: z.string().trim().regex(/^\+?\d{10,14}$/, 'Enter a valid phone number').optional(),
+      tourPlanId: z.string().optional(),
     }),
   }),
   list: z.object({ query: listQuery.extend({ status: z.enum(BOOKING_STATUSES).optional(), hotelId: z.string().optional() }) }),

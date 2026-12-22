@@ -10,6 +10,7 @@ export const BusTicketValidation = {
       phone: z.string().trim().regex(/^\+?\d{10,14}$/, 'Enter a valid phone number'),
       direction: z.enum(['OUTBOUND', 'RETURN']).default('OUTBOUND'),
       outboundTicketId: z.string().optional(),
+      tourPlanId: z.string().optional(),
     }),
   }),
   list: z.object({ query: listQuery.extend({ status: z.string().optional(), tripId: z.string().optional() }) }),

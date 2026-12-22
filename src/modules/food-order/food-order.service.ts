@@ -5,6 +5,8 @@ import { buildCrud, isAdmin, type ListQuery } from '../../utils/crud';
 import { dhakaToday } from '../../utils/date';
 import type { AuthUser } from '../../types/express';
 import { NEXT_STATUS, type CreateFoodOrderInput, type OrderItemSnapshot } from './food-order.interface';
+import { NotificationService } from '../notification/notification.service';
+import { PaymentService } from '../payment/payment.service';
 
 type Tx = Prisma.TransactionClient;
 
@@ -70,6 +72,14 @@ const releaseStock = async (tx: Tx, order: { vendorType: string; items: Prisma.J
   }
 };
 
+const STATUS_TEXT: Record<string, { en: string; bn: string }> = {
+  ACCEPTED: { en: 'accepted your order', bn: 'আপনার অর্ডার গ্রহণ করেছে' },
+  PREPARING: { en: 'is preparing your order', bn: 'আপনার অর্ডার প্রস্তুত করছে' },
+  OUT_FOR_DELIVERY: { en: 'sent your order out for delivery', bn: 'আপনার অর্ডার ডেলিভারিতে পাঠিয়েছে' },
+  DELIVERED: { en: 'delivered your order', bn: 'আপনার অর্ডার পৌঁছে দিয়েছে' },
+  CANCELLED: { en: 'cancelled your order', bn: 'আপনার অর্ডার বাতিল করেছে' },
+};
+
 export const FoodOrderService = {
   ...crud,
 
@@ -81,7 +91,7 @@ export const FoodOrderService = {
     if (!vendor) throw new AppError(404, 'Vendor not found', 'NOT_FOUND');
     const items = mergeItems(input.items);
 
-    return prisma.$transaction(async (tx) => {
+    const order = await prisma.$transaction(async (tx) => {
       const snapshots = input.vendorType === 'RESTAURANT' ? await reserveRestaurant(tx, vendor.id, items) : await reserveKitchen(tx, vendor.id, items);
       return tx.foodOrder.create({
         data: {
@@ -98,6 +108,13 @@ export const FoodOrderService = {
         },
       });
     });
+    NotificationService.notify(vendor.ownerId, {
+      type: 'ORDER',
+      title: { en: 'New food order', bn: 'নতুন খাবারের অর্ডার' },
+      body: { en: `৳${order.total} · ${input.deliveryAddress}`, bn: `৳${order.total} · ${input.deliveryAddress}` },
+      href: '/dashboard/food-orders',
+    });
+    return order;
   },
 
   listMy: (q: ListQuery, user: AuthUser) => crud.list(q, user, { userId: user.id }, true),
@@ -109,10 +126,14 @@ export const FoodOrderService = {
     if (!isAdmin(user) && !NEXT_STATUS[order.status]?.includes(status)) {
       throw new AppError(422, `Cannot move order from ${order.status} to ${status}`, 'INVALID_TRANSITION');
     }
-    return prisma.$transaction(async (tx) => {
+    const updated = await prisma.$transaction(async (tx) => {
       if (status === 'CANCELLED' && order.status !== 'CANCELLED') await releaseStock(tx, order);
       return tx.foodOrder.update({ where: { id }, data: { status } });
     });
+    if (status === 'CANCELLED') await PaymentService.refundFor('FOOD_ORDER', id);
+    const text = STATUS_TEXT[status];
+    if (text) NotificationService.notify(order.userId, { type: 'ORDER', title: { en: `${order.vendorName} ${text.en}`, bn: `${order.vendorName} ${text.bn}` }, body: { en: `Order total ৳${order.total}`, bn: `মোট ৳${order.total}` }, href: '/account?tab=orders' });
+    return updated;
   },
 
   async cancel(id: string, user: AuthUser) {
@@ -120,9 +141,11 @@ export const FoodOrderService = {
     if (!order) throw new AppError(404, 'Order not found', 'NOT_FOUND');
     if (order.userId !== user.id && order.ownerId !== user.id && !isAdmin(user)) throw new AppError(403, 'This order is not yours', 'NOT_OWNER');
     if (!['PLACED', 'ACCEPTED'].includes(order.status)) throw new AppError(422, 'The kitchen has started cooking. This order cannot be cancelled', 'CANNOT_CANCEL');
-    return prisma.$transaction(async (tx) => {
+    const cancelled = await prisma.$transaction(async (tx) => {
       await releaseStock(tx, order);
       return tx.foodOrder.update({ where: { id }, data: { status: 'CANCELLED' } });
     });
+    await PaymentService.refundFor('FOOD_ORDER', id);
+    return cancelled;
   },
 };

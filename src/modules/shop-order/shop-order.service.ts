@@ -4,6 +4,8 @@ import { AppError } from '../../utils/AppError';
 import { buildCrud, isAdmin, type ListQuery } from '../../utils/crud';
 import type { AuthUser } from '../../types/express';
 import { NEXT_STATUS, type CreateShopOrderInput, type ShopOrderItemSnapshot } from './shop-order.interface';
+import { NotificationService } from '../notification/notification.service';
+import { PaymentService } from '../payment/payment.service';
 
 type Tx = Prisma.TransactionClient;
 
@@ -46,6 +48,14 @@ const release = async (tx: Tx, items: Prisma.JsonValue) => {
   }
 };
 
+const STATUS_TEXT: Record<string, { en: string; bn: string }> = {
+  ACCEPTED: { en: 'accepted your order', bn: 'আপনার অর্ডার গ্রহণ করেছে' },
+  PREPARING: { en: 'is preparing your order', bn: 'আপনার অর্ডার প্রস্তুত করছে' },
+  OUT_FOR_DELIVERY: { en: 'sent your order out for delivery', bn: 'আপনার অর্ডার ডেলিভারিতে পাঠিয়েছে' },
+  DELIVERED: { en: 'delivered your order', bn: 'আপনার অর্ডার পৌঁছে দিয়েছে' },
+  CANCELLED: { en: 'cancelled your order', bn: 'আপনার অর্ডার বাতিল করেছে' },
+};
+
 export const ShopOrderService = {
   ...crud,
 
@@ -53,7 +63,7 @@ export const ShopOrderService = {
     const shop = await prisma.shop.findFirst({ where: { id: input.shopId, deletedAt: null, status: 'APPROVED' } });
     if (!shop) throw new AppError(404, 'Shop not found', 'NOT_FOUND');
     const items = mergeItems(input.items);
-    return prisma.$transaction(async (tx) => {
+    const order = await prisma.$transaction(async (tx) => {
       const snapshots = await reserve(tx, shop.id, items);
       return tx.shopOrder.create({
         data: {
@@ -69,6 +79,13 @@ export const ShopOrderService = {
         },
       });
     });
+    NotificationService.notify(shop.ownerId, {
+      type: 'ORDER',
+      title: { en: 'New shop order', bn: 'নতুন দোকানের অর্ডার' },
+      body: { en: `৳${order.total} · ${input.deliveryAddress}`, bn: `৳${order.total} · ${input.deliveryAddress}` },
+      href: '/dashboard/shop-orders',
+    });
+    return order;
   },
 
   listMy: (q: ListQuery, user: AuthUser) => crud.list(q, user, { userId: user.id }, true),
@@ -80,10 +97,14 @@ export const ShopOrderService = {
     if (!isAdmin(user) && !NEXT_STATUS[order.status]?.includes(status)) {
       throw new AppError(422, `Cannot move order from ${order.status} to ${status}`, 'INVALID_TRANSITION');
     }
-    return prisma.$transaction(async (tx) => {
+    const updated = await prisma.$transaction(async (tx) => {
       if (status === 'CANCELLED' && order.status !== 'CANCELLED') await release(tx, order.items);
       return tx.shopOrder.update({ where: { id }, data: { status } });
     });
+    if (status === 'CANCELLED') await PaymentService.refundFor('SHOP_ORDER', id);
+    const text = STATUS_TEXT[status];
+    if (text) NotificationService.notify(order.userId, { type: 'ORDER', title: { en: `${order.shopName} ${text.en}`, bn: `${order.shopName} ${text.bn}` }, body: { en: `Order total ৳${order.total}`, bn: `মোট ৳${order.total}` }, href: '/account?tab=shop' });
+    return updated;
   },
 
   async cancel(id: string, user: AuthUser) {
@@ -91,9 +112,11 @@ export const ShopOrderService = {
     if (!order) throw new AppError(404, 'Order not found', 'NOT_FOUND');
     if (order.userId !== user.id && order.ownerId !== user.id && !isAdmin(user)) throw new AppError(403, 'This order is not yours', 'NOT_OWNER');
     if (!['PLACED', 'ACCEPTED'].includes(order.status)) throw new AppError(422, 'The shop has packed this order. It cannot be cancelled now', 'CANNOT_CANCEL');
-    return prisma.$transaction(async (tx) => {
+    const cancelled = await prisma.$transaction(async (tx) => {
       await release(tx, order.items);
       return tx.shopOrder.update({ where: { id }, data: { status: 'CANCELLED' } });
     });
+    await PaymentService.refundFor('SHOP_ORDER', id);
+    return cancelled;
   },
 };

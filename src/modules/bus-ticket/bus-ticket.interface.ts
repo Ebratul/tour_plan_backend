@@ -8,4 +8,6 @@ export interface CreateTicketInput {
   direction: TicketDirection;
   /** For a return ticket: the outbound ticket, used to check the return date. */
   outboundTicketId?: string;
+  /** Optional trip plan this ticket belongs to. */
+  tourPlanId?: string;
 }

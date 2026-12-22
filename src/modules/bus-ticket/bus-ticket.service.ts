@@ -7,6 +7,9 @@ import type { AuthUser } from '../../types/express';
 import { SettingService } from '../setting/setting.service';
 import { seatLabels } from '../bus/bus.constant';
 import type { CreateTicketInput } from './bus-ticket.interface';
+import { NotificationService } from '../notification/notification.service';
+import { PaymentService } from '../payment/payment.service';
+import { TourPlanService } from '../tour-plan/tour-plan.service';
 
 const include = {
   trip: {
@@ -31,6 +34,7 @@ export const BusTicketService = {
     const maxSeats = SettingService.getCached<number>('max_seats_per_ticket', 6);
     if (seats.length > maxSeats) throw new AppError(400, `You can book at most ${maxSeats} seats at a time`, 'TOO_MANY_SEATS');
 
+    if (input.tourPlanId) await TourPlanService.assertOpenPlan(input.tourPlanId, user);
     const trip = await prisma.busTrip.findFirst({ where: { id: input.tripId, deletedAt: null }, include: { bus: { include: { operator: true } } } });
     if (!trip) throw new AppError(404, 'Trip not found', 'NOT_FOUND');
     if (trip.status !== 'SCHEDULED' || trip.departureAt <= new Date() || trip.bus.operator.status !== 'APPROVED') {
@@ -46,12 +50,13 @@ export const BusTicketService = {
       if (trip.departureAt <= outbound.trip.arrivalAt) throw new AppError(400, 'The return bus must leave after your outbound bus arrives', 'INVALID_RETURN_DATE');
     }
 
+    let created;
     try {
-      return await prisma.$transaction(async (tx) => {
+      created = await prisma.$transaction(async (tx) => {
         const ticket = await tx.busTicket.create({
           data: {
             pnr: newPnr(), userId: user.id, tripId: trip.id, ownerId: trip.ownerId, passengerName: input.passengerName, phone: input.phone,
-            seats, fare: trip.fare, total: trip.fare * seats.length, direction: input.direction,
+            seats, fare: trip.fare, total: trip.fare * seats.length, direction: input.direction, tourPlanId: input.tourPlanId,
           },
         });
         // unique (tripId, seatNo) makes a parallel booking of the same seat fail here
@@ -64,6 +69,14 @@ export const BusTicketService = {
       }
       throw err;
     }
+    if (input.tourPlanId) await TourPlanService.markBooked(input.tourPlanId);
+    NotificationService.notify(user.id, {
+      type: 'BOOKING',
+      title: { en: `Ticket ${created.pnr} confirmed`, bn: `টিকিট ${created.pnr} নিশ্চিত` },
+      body: { en: `${trip.bus.operator.name} · seat ${seats.join(', ')}`, bn: `${trip.bus.operator.name} · সিট ${seats.join(', ')}` },
+      href: '/account?tab=tickets',
+    });
+    return created;
   },
 
   /** Admin delete also frees the seats. */
@@ -89,6 +102,9 @@ export const BusTicketService = {
     return prisma.$transaction(async (tx) => {
       await tx.busTicketSeat.deleteMany({ where: { ticketId: id } });
       return tx.busTicket.update({ where: { id }, data: { status: 'CANCELLED' }, include });
+    }).then(async (cancelled) => {
+      await PaymentService.refundFor('BUS_TICKET', id);
+      return cancelled;
     });
   },
 };

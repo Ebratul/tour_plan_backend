@@ -27,6 +27,11 @@ import { AdminRouter } from '../modules/admin/admin.router';
 import { MediaRouter } from '../modules/media/media.router';
 import { ChatbotRouter } from '../modules/chatbot/chatbot.router';
 import { InternalRouter } from '../modules/internal/internal.router';
+import { TourPlanRouter } from '../modules/tour-plan/tour-plan.router';
+import { TravelMapRouter } from '../modules/travel-map/travel-map.router';
+import { ReviewRouter } from '../modules/review/review.router';
+import { PaymentRouter } from '../modules/payment/payment.router';
+import { NotificationRouter } from '../modules/notification/notification.router';
 
 const routes: [string, Router][] = [
   ['/auth', AuthRouter],
@@ -50,6 +55,11 @@ const routes: [string, Router][] = [
   ['/buses', BusRouter],
   ['/bus-trips', BusTripRouter],
   ['/bus-tickets', BusTicketRouter],
+  ['/tour-plans', TourPlanRouter],
+  ['/travel-map', TravelMapRouter],
+  ['/reviews', ReviewRouter],
+  ['/payments', PaymentRouter],
+  ['/notifications', NotificationRouter],
   ['/knowledge', KnowledgeRouter],
   ['/settings', SettingRouter],
   ['/logs', LogRouter],

@@ -61,6 +61,21 @@ export const BusTripService = {
     return { data: rows.map(withAvailability), meta: { page, limit, total, totalPages: Math.ceil(total / limit) } };
   },
 
+  /** Bookable trips on a route that leave inside a time window, cheapest first. Used by the planner. */
+  async between(fromDistrictId: string, toDistrictId: string, range: { gte: Date; lt: Date }, minSeats = 1) {
+    const rows = await prisma.busTrip.findMany({
+      where: {
+        deletedAt: null, status: 'SCHEDULED', fromDistrictId, toDistrictId,
+        departureAt: { gte: range.gte > new Date() ? range.gte : new Date(), lt: range.lt },
+        bus: { deletedAt: null, operator: { status: 'APPROVED', deletedAt: null } },
+      },
+      include,
+      orderBy: [{ fare: 'asc' }, { departureAt: 'asc' }],
+      take: 30,
+    });
+    return rows.map(withAvailability).filter((t) => t.availableSeats >= minSeats);
+  },
+
   async getOne(id: string) {
     const trip = await prisma.busTrip.findFirst({ where: { id, deletedAt: null }, include });
     if (!trip) throw new AppError(404, 'Trip not found', 'NOT_FOUND');

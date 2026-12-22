@@ -62,6 +62,46 @@ enum TicketDirection {
   RETURN
 }
 
+enum TourPlanStatus {
+  DRAFT
+  BOOKED
+  COMPLETED
+  CANCELLED
+}
+
+enum MarkStatus {
+  WISHLIST
+  PLANNED
+  VISITED
+}
+
+enum ReviewTarget {
+  HOTEL
+  RESTAURANT
+  HOME_KITCHEN
+  SHOP
+  BUS_OPERATOR
+  DESTINATION
+}
+
+enum ReviewStatus {
+  VISIBLE
+  HIDDEN
+}
+
+enum PaymentPurpose {
+  HOTEL_BOOKING
+  BUS_TICKET
+  FOOD_ORDER
+  SHOP_ORDER
+}
+
+enum PaymentStatus {
+  PAID
+  FAILED
+  REFUNDED
+}
+
 enum LogLevel {
   DEBUG
   INFO
@@ -87,6 +127,11 @@ model User {
   foodOrders        FoodOrder[]
   busTickets        BusTicket[]
   shopOrders        ShopOrder[]
+  tourPlans         TourPlan[]
+  travelMarks       TravelMark[]
+  reviews           Review[]
+  payments          Payment[]
+  notifications     Notification[]
 }
 
 model RefreshToken {
@@ -114,6 +159,8 @@ model District {
   destinations Destination[]
   tripsFrom    BusTrip[]     @relation("TripFrom")
   tripsTo      BusTrip[]     @relation("TripTo")
+  planOrigins  TourPlan[]
+  travelMarks  TravelMark[]
 }
 
 model Destination {
@@ -130,6 +177,8 @@ model Destination {
   lat             Float
   lng             Float
   isFeatured      Boolean       @default(false)
+  avgRating       Float         @default(0)
+  reviewCount     Int           @default(0)
   createdAt       DateTime      @default(now())
   updatedAt       DateTime      @updatedAt
   deletedAt       DateTime?
@@ -140,6 +189,7 @@ model Destination {
   restaurants     Restaurant[]
   homeKitchens    HomeKitchen[]
   shops           Shop[]
+  tourPlans       TourPlan[]
 
   @@index([districtId])
 }
@@ -197,6 +247,7 @@ model Hotel {
   checkOutTime  String         @default("12:00")
   phone         String?
   avgRating     Float          @default(0)
+  reviewCount   Int            @default(0)
   status        ListingStatus  @default(PENDING)
   createdAt     DateTime       @default(now())
   updatedAt     DateTime       @updatedAt
@@ -245,6 +296,7 @@ model HotelBooking {
   totalAmount  Int
   guestName    String
   guestPhone   String
+  tourPlanId   String?
   status       BookingStatus @default(CONFIRMED)
   createdAt    DateTime      @default(now())
   updatedAt    DateTime      @updatedAt
@@ -252,8 +304,10 @@ model HotelBooking {
   user         User          @relation(fields: [userId], references: [id])
   hotel        Hotel         @relation(fields: [hotelId], references: [id])
   room         Room          @relation(fields: [roomId], references: [id])
+  tourPlan     TourPlan?     @relation(fields: [tourPlanId], references: [id])
 
   @@index([roomId, checkIn, checkOut])
+  @@index([tourPlanId])
   @@index([userId])
   @@index([ownerId])
 }
@@ -274,6 +328,7 @@ model Restaurant {
   images           String[]      @default([])
   phone            String?
   avgRating        Float         @default(0)
+  reviewCount      Int           @default(0)
   status           ListingStatus @default(PENDING)
   createdAt        DateTime      @default(now())
   updatedAt        DateTime      @updatedAt
@@ -319,6 +374,7 @@ model HomeKitchen {
   images           String[]      @default([])
   phone            String?
   avgRating        Float         @default(0)
+  reviewCount      Int           @default(0)
   status           ListingStatus @default(PENDING)
   createdAt        DateTime      @default(now())
   updatedAt        DateTime      @updatedAt
@@ -387,6 +443,7 @@ model Shop {
   phone            String?
   deliveryRadiusKm Float         @default(5)
   avgRating        Float         @default(0)
+  reviewCount      Int           @default(0)
   status           ListingStatus @default(PENDING)
   createdAt        DateTime      @default(now())
   updatedAt        DateTime      @updatedAt
@@ -449,6 +506,8 @@ model BusOperator {
   counterAddress String
   phone          String
   logo           String?
+  avgRating      Float         @default(0)
+  reviewCount    Int           @default(0)
   status         ListingStatus @default(PENDING)
   createdAt      DateTime      @default(now())
   updatedAt      DateTime      @updatedAt
@@ -512,6 +571,7 @@ model BusTicket {
   fare          Int
   total         Int
   direction     TicketDirection @default(OUTBOUND)
+  tourPlanId    String?
   status        BookingStatus   @default(CONFIRMED)
   createdAt     DateTime        @default(now())
   updatedAt     DateTime        @updatedAt
@@ -519,9 +579,11 @@ model BusTicket {
   user          User            @relation(fields: [userId], references: [id])
   trip          BusTrip         @relation(fields: [tripId], references: [id])
   seatRows      BusTicketSeat[]
+  tourPlan      TourPlan?       @relation(fields: [tourPlanId], references: [id])
 
   @@index([userId])
   @@index([tripId])
+  @@index([tourPlanId])
 }
 
 model BusTicketSeat {
@@ -588,4 +650,105 @@ model AuditLog {
   createdAt DateTime @default(now())
 
   @@index([entity, entityId])
+}
+
+model TourPlan {
+  id               String         @id @default(cuid())
+  userId           String
+  title            String
+  originDistrictId String
+  destinationId    String
+  startDate        DateTime       @db.Date
+  endDate          DateTime       @db.Date
+  travellers       Int
+  budget           Int
+  preferences      String[]       @default([])
+  outboundTripId   String?
+  returnTripId     String?
+  roomId           String?
+  roomUnits        Int            @default(1)
+  itinerary        Json           @default("[]")
+  breakdown        Json           @default("{}")
+  estimatedTotal   Int            @default(0)
+  status           TourPlanStatus @default(DRAFT)
+  completedAt      DateTime?
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+  deletedAt        DateTime?
+  user             User           @relation(fields: [userId], references: [id])
+  originDistrict   District       @relation(fields: [originDistrictId], references: [id])
+  destination      Destination    @relation(fields: [destinationId], references: [id])
+  busTickets       BusTicket[]
+  hotelBookings    HotelBooking[]
+
+  @@index([userId, status])
+  @@index([destinationId])
+}
+
+model TravelMark {
+  id         String     @id @default(cuid())
+  userId     String
+  districtId String
+  status     MarkStatus
+  visitedAt  DateTime?
+  createdAt  DateTime   @default(now())
+  updatedAt  DateTime   @updatedAt
+  user       User       @relation(fields: [userId], references: [id])
+  district   District   @relation(fields: [districtId], references: [id])
+
+  @@unique([userId, districtId])
+  @@index([districtId])
+}
+
+model Review {
+  id         String       @id @default(cuid())
+  userId     String
+  targetType ReviewTarget
+  targetId   String
+  rating     Int
+  comment    String
+  status     ReviewStatus @default(VISIBLE)
+  createdAt  DateTime     @default(now())
+  updatedAt  DateTime     @updatedAt
+  deletedAt  DateTime?
+  user       User         @relation(fields: [userId], references: [id])
+
+  @@unique([userId, targetType, targetId])
+  @@index([targetType, targetId, status])
+}
+
+model Payment {
+  id             String         @id @default(cuid())
+  userId         String
+  purpose        PaymentPurpose
+  refId          String
+  amount         Int
+  provider       String         @default("MOCK")
+  method         String
+  txnId          String         @unique
+  idempotencyKey String?        @unique
+  status         PaymentStatus  @default(PAID)
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+  deletedAt      DateTime?
+  user           User           @relation(fields: [userId], references: [id])
+
+  @@index([userId])
+  @@index([purpose, refId])
+}
+
+model Notification {
+  id        String    @id @default(cuid())
+  userId    String
+  type      String
+  title     Json
+  body      Json
+  href      String?
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+  user      User      @relation(fields: [userId], references: [id])
+
+  @@index([userId, readAt])
 }

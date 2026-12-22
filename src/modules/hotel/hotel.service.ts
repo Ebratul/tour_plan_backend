@@ -3,6 +3,7 @@ import { prisma } from '../../config/prisma';
 import { buildCrud, type Scope } from '../../utils/crud';
 import { AppError } from '../../utils/AppError';
 import { uniqueSlug } from '../../utils/slug';
+import { valueScore } from '../../utils/planner';
 import type { AuthUser } from '../../types/express';
 import type { HotelListQuery, HotelWithPrice } from './hotel.interface';
 
@@ -18,9 +19,6 @@ const crud = buildCrud({
   },
 });
 
-/** 0..1, higher is better: rating 50%, cheapness 35%, amenities 15%. */
-const valueScore = (rating: number, price: number | null, maxPrice: number, amenities: number) =>
-  (rating / 5) * 0.5 + (price === null || maxPrice === 0 ? 0 : 1 - price / maxPrice) * 0.35 + Math.min(amenities, 10) / 10 * 0.15;
 
 export const HotelService = {
   ...crud,

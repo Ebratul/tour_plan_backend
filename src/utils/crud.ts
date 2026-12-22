@@ -70,6 +70,18 @@ const coerceFilter = (value: unknown) => {
   return value;
 };
 
+const LISTING_TEXT: Record<string, { en: string; bn: string }> = {
+  APPROVED: { en: 'approved', bn: 'অনুমোদিত হয়েছে' },
+  REJECTED: { en: 'rejected', bn: 'বাতিল হয়েছে' },
+  BLOCKED: { en: 'blocked', bn: 'ব্লক করা হয়েছে' },
+};
+const listingName = (r: Data) => {
+  const n = r.name;
+  if (typeof n === 'string') return n;
+  if (n && typeof n === 'object' && 'en' in n) return String((n as { en: unknown }).en);
+  return '';
+};
+
 export const buildCrud = (opts: CrudOptions) => {
   const delegate = () => (prisma as unknown as Record<string, Delegate>)[opts.model] as Delegate;
   const ownerField = opts.ownerField === undefined ? 'ownerId' : opts.ownerField;
@@ -219,6 +231,13 @@ export const buildCrud = (opts: CrudOptions) => {
       if (!existing) throw new AppError(404, `${opts.label} not found`, 'NOT_FOUND');
       const updated = await delegate().update({ where: { id }, data: { status } });
       await audit(user, `STATUS_${status}`, id, existing, updated);
+      const ownerId = ownerField ? existing[ownerField] : undefined;
+      if (typeof ownerId === 'string' && ownerId !== user?.id && opts.hasStatus && status in LISTING_TEXT) {
+        const text = LISTING_TEXT[status]!;
+        await prisma.notification
+          .create({ data: { userId: ownerId, type: 'LISTING', title: { en: `${opts.label} ${text.en}`, bn: `${opts.label} ${text.bn}` }, body: { en: listingName(existing), bn: listingName(existing) }, href: '/dashboard' } })
+          .catch(() => undefined);
+      }
       return updated;
     },
 
