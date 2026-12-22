@@ -9,6 +9,7 @@ const crud = buildCrud({
   plainSearch: ['slug'],
   filters: ['districtId', 'isFeatured'],
   sortable: ['createdAt', 'avgBudgetPerDay', 'slug'],
+  defaultOrder: [{ isFeatured: 'desc' }, { createdAt: 'asc' }],
   ownerField: null,
   hasSlug: true,
   include: { district: { select: { id: true, name: true, slug: true } } },

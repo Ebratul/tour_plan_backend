@@ -30,6 +30,8 @@ export interface CrudOptions {
   filters?: string[];
   /** Fields allowed in sortBy. */
   sortable?: string[];
+  /** Order used when the request gives no valid sortBy (default: newest first). */
+  defaultOrder?: Record<string, 'asc' | 'desc'>[];
   /** Extra where for anonymous / public listing. */
   publicWhere?: Where;
   /** Prisma include for list and detail. */
@@ -163,13 +165,14 @@ export const buildCrud = (opts: CrudOptions) => {
       if (opts.privateRead && scope === 'public' && !bypassScope) scope = 'mine';
       const page = toNumber(query.page, 1);
       const limit = Math.min(toNumber(query.limit, 12), 100);
-      const sortBy = query.sortBy && (opts.sortable ?? ['createdAt']).includes(query.sortBy) ? query.sortBy : 'createdAt';
+      const sortBy = query.sortBy && (opts.sortable ?? ['createdAt']).includes(query.sortBy) ? query.sortBy : undefined;
       const sortOrder = query.sortOrder === 'asc' ? 'asc' : 'desc';
+      const orderBy = sortBy ? { [sortBy]: sortOrder } : (opts.defaultOrder ?? { createdAt: sortOrder });
       const where: Where = {
         AND: [{ deletedAt: null }, bypassScope ? {} : scopeWhere(scope, user), searchWhere(query.searchTerm), filterWhere(query), extraWhere],
       };
       const [data, total] = await Promise.all([
-        delegate().findMany({ where, include: opts.include, orderBy: { [sortBy]: sortOrder }, skip: (page - 1) * limit, take: limit }),
+        delegate().findMany({ where, include: opts.include, orderBy, skip: (page - 1) * limit, take: limit }),
         delegate().count({ where }),
       ]);
       const meta: Meta = { page, limit, total, totalPages: Math.ceil(total / limit) };

@@ -2,6 +2,7 @@ import 'dotenv/config';
 import bcrypt from 'bcryptjs';
 import { Prisma, PrismaClient, type Role } from '@prisma/client';
 import { DISTRICTS } from './data/districts';
+import { GUIDE } from './data/guide';
 
 const prisma = new PrismaClient();
 
@@ -48,6 +49,7 @@ async function main() {
   const seeded = (await prisma.destination.count()) > 0;
   if (!seeded) await seedContent({ hotelier: hotelier.id, chef: chef.id, cook: cook.id, busOwner: busOwner.id }, d);
   await seedShops(shopOwner.id);
+  await seedGuide(hotelier.id, busOwner.id, d);
   await refreshDemo();
 }
 
@@ -89,6 +91,103 @@ async function refreshDemo() {
     if (data.length) trips += (await prisma.busTrip.createMany({ data })).count;
   }
   console.log(`demo refreshed: menu ${menu.count}, dishes ${dishes}, trips ${trips}`);
+}
+
+const km = (a: { lat: number; lng: number }, b: { lat: number; lng: number }) => {
+  const r = (x: number) => (x * Math.PI) / 180;
+  const h = Math.sin(r(b.lat - a.lat) / 2) ** 2 + Math.cos(r(a.lat)) * Math.cos(r(b.lat)) * Math.sin(r(b.lng - a.lng) / 2) ** 2;
+  return 2 * 6371 * Math.asin(Math.sqrt(h));
+};
+
+/**
+ * Travel guide for all of Bangladesh (prisma/data/guide.ts). Adds missing destinations,
+ * sights and foods, two demo stays where a place has none, and buses from Dhaka so the
+ * planner works everywhere. Never overwrites what an admin has edited. Safe to rerun.
+ */
+async function seedGuide(hotelierId: string, busOwnerId: string, d: Record<string, string>) {
+  let places = 0, sights = 0, foods = 0, hotels = 0;
+  for (const g of GUIDE) {
+    const districtId = d[g.district];
+    if (!districtId) throw new Error(`Unknown district ${g.district} for ${g.slug}`);
+    let dest = await prisma.destination.findUnique({ where: { slug: g.slug } });
+    if (!dest) {
+      dest = await prisma.destination.create({
+        data: { slug: g.slug, districtId, name: L(...g.name), summary: L(...g.summary), description: L(...g.description), bestTime: L(...g.bestTime), lat: g.lat, lng: g.lng, avgBudgetPerDay: g.budget, isFeatured: g.featured ?? false, coverImage: g.cover, gallery: g.cover ? [g.cover] : [] },
+      });
+      places++;
+    } else if (!dest.coverImage && g.cover) {
+      await prisma.destination.update({ where: { id: dest.id }, data: { coverImage: g.cover, gallery: dest.gallery.length ? dest.gallery : [g.cover] } });
+    }
+
+    const haveSights = new Set((await prisma.attraction.findMany({ where: { destinationId: dest.id }, select: { name: true } })).map((a) => (a.name as { en: string }).en.toLowerCase()));
+    for (const [name, desc, type, entryFee, lat, lng] of g.sights) {
+      if (haveSights.has(name[0].toLowerCase())) continue;
+      await prisma.attraction.create({ data: { destinationId: dest.id, name: L(...name), description: L(...desc), type, entryFee, lat, lng } });
+      sights++;
+    }
+    const haveFoods = new Set((await prisma.famousFood.findMany({ where: { destinationId: dest.id }, select: { name: true } })).map((f) => (f.name as { en: string }).en.toLowerCase()));
+    for (const [name, desc, priceRange, spots] of g.foods) {
+      if (haveFoods.has(name[0].toLowerCase())) continue;
+      await prisma.famousFood.create({ data: { destinationId: dest.id, name: L(...name), description: L(...desc), priceRange, spots: spots.map(([n, address]) => ({ name: n, address })) } });
+      foods++;
+    }
+
+    if (!(await prisma.hotel.count({ where: { destinationId: dest.id } }))) {
+      const budget = Math.max(1200, Math.round((g.budget * 0.4) / 100) * 100);
+      const better = Math.round((g.budget * 1.1) / 100) * 100;
+      const stays = [
+        { en: `${g.name[0]} Guest House`, bn: `${g.name[1]} গেস্ট হাউস`, star: 2, amen: ['Wi-Fi', 'Hot water', 'Parking'], rooms: [['Double Room', 'ডাবল রুম', 'DOUBLE', 2, budget, 8], ['Family Room', 'ফ্যামিলি রুম', 'FAMILY', 4, Math.round((budget * 1.7) / 100) * 100, 3]] as const },
+        { en: `${g.name[0]} Comfort Resort`, bn: `${g.name[1]} কমফোর্ট রিসোর্ট`, star: 3, amen: ['Wi-Fi', 'Breakfast', 'AC', 'Restaurant'], rooms: [['Deluxe Room', 'ডিলাক্স রুম', 'DELUXE', 2, better, 6], ['Suite', 'স্যুট', 'SUITE', 3, Math.round((better * 1.6) / 100) * 100, 2]] as const },
+      ];
+      for (const [i, h] of stays.entries()) {
+        await prisma.hotel.create({
+          data: {
+            ownerId: hotelierId, destinationId: dest.id, name: L(h.en, h.bn), slug: `${g.slug}-${i ? 'comfort-resort' : 'guest-house'}`,
+            address: g.name[0], lat: g.lat + (i ? 0.004 : -0.003), lng: g.lng + (i ? -0.004 : 0.003), starRating: h.star, amenities: h.amen, images: [], status: 'APPROVED', phone: '01711000002',
+            description: L(`A ${h.star} star stay near the main sights of ${g.name[0]}.`, `${g.name[1]}-এর প্রধান দর্শনীয় স্থানের কাছে ${h.star} তারকা মানের থাকার জায়গা।`),
+            rooms: { create: h.rooms.map(([en, bn, type, capacity, pricePerNight, totalUnits]) => ({ ownerId: hotelierId, title: L(en, bn), type, capacity, pricePerNight, totalUnits, bedCount: capacity > 2 ? 2 : 1, amenities: h.amen.slice(0, 3) })) },
+          },
+        });
+        hotels++;
+      }
+    }
+  }
+
+  // ---------- buses from Dhaka (and Chattogram to Dhaka) to every guide district not served yet
+  const coords = Object.fromEntries((await prisma.district.findMany({ select: { slug: true, lat: true, lng: true } })).map((x) => [x.slug, x]));
+  const pairs: [string, string][] = [['chattogram', 'dhaka'], ['dhaka', 'chattogram']];
+  for (const g of GUIDE) if (g.district !== 'dhaka') pairs.push(['dhaka', g.district], [g.district, 'dhaka']);
+  const missing: [string, string][] = [];
+  for (const [from, to] of pairs) {
+    if (missing.some(([a, b]) => a === from && b === to)) continue;
+    if (!(await prisma.busTrip.count({ where: { fromDistrictId: d[from]!, toDistrictId: d[to]!, deletedAt: null } }))) missing.push([from, to]);
+  }
+  let trips = 0;
+  if (missing.length) {
+    const operator = await prisma.busOperator.upsert({
+      where: { slug: 'nodi-express' }, update: {},
+      create: { ownerId: busOwnerId, name: 'Nodi Express', slug: 'nodi-express', counterAddress: 'Gabtoli, Dhaka', phone: '01711000007', status: 'APPROVED' },
+    });
+    const today = todayDhaka();
+    for (const [busNumber, type] of [['DHA-15-2201', 'AC'], ['DHA-15-2202', 'NON_AC']] as const) {
+      const bus = (await prisma.bus.findFirst({ where: { busNumber } })) ?? (await prisma.bus.create({ data: { ownerId: busOwnerId, operatorId: operator.id, busNumber, type, rows: 10, seatsPerRow: 4 } }));
+      const data = [];
+      for (let day = 0; day < 10; day++) {
+        for (const [from, to] of missing) {
+          const road = km(coords[from]!, coords[to]!) * 1.35;
+          const minutes = Math.max(90, Math.round((road / 42) * 60 / 15) * 15);
+          const hour = [8, 22][(day + (type === 'AC' ? 0 : 1)) % 2]!;
+          const departureAt = new Date(`${new Date(today.getTime() + day * 86_400_000).toISOString().slice(0, 10)}T${String(hour).padStart(2, '0')}:${type === 'AC' ? '00' : '30'}:00+06:00`);
+          if (departureAt <= new Date()) continue;
+          const fare = Math.max(300, Math.round((road * 2.2 * (type === 'AC' ? 1.6 : 1)) / 10) * 10);
+          const name = (s: string) => DISTRICTS.find((x) => x[0] === s)![1];
+          data.push({ ownerId: busOwnerId, busId: bus.id, fromDistrictId: d[from]!, toDistrictId: d[to]!, departureAt, arrivalAt: new Date(departureAt.getTime() + minutes * 60_000), fare, boardingPoint: `${name(from)} Bus Terminal`, droppingPoint: `${name(to)} Bus Terminal` });
+        }
+      }
+      trips += (await prisma.busTrip.createMany({ data })).count;
+    }
+  }
+  console.log(`guide: ${places} new places, ${sights} sights, ${foods} foods, ${hotels} stays, ${missing.length} new bus routes (${trips} trips)`);
 }
 
 /** Shops are seeded on their own so older databases get them too. */
