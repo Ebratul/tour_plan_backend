@@ -1,0 +1,520 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum Role {
+  TOURIST
+  HOTEL_MANAGER
+  RESTAURANT_OWNER
+  HOME_COOK
+  BUS_OPERATOR
+  SHOP_OWNER
+  ADMIN
+}
+
+enum UserStatus {
+  ACTIVE
+  BLOCKED
+}
+
+enum ListingStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  BLOCKED
+}
+
+enum BookingStatus {
+  PENDING
+  CONFIRMED
+  CANCELLED
+  COMPLETED
+}
+
+enum OrderStatus {
+  PLACED
+  ACCEPTED
+  PREPARING
+  OUT_FOR_DELIVERY
+  DELIVERED
+  CANCELLED
+}
+
+enum VendorType {
+  RESTAURANT
+  HOME_KITCHEN
+}
+
+enum TripStatus {
+  SCHEDULED
+  DEPARTED
+  CANCELLED
+}
+
+enum TicketDirection {
+  OUTBOUND
+  RETURN
+}
+
+enum LogLevel {
+  DEBUG
+  INFO
+  WARN
+  ERROR
+}
+
+model User {
+  id                String         @id @default(cuid())
+  name              String
+  email             String         @unique
+  phone             String?        @unique
+  passwordHash      String
+  role              Role           @default(TOURIST)
+  status            UserStatus     @default(ACTIVE)
+  avatarUrl         String?
+  preferredLanguage String         @default("en")
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
+  deletedAt         DateTime?
+  refreshTokens     RefreshToken[]
+  hotelBookings     HotelBooking[]
+  foodOrders        FoodOrder[]
+  busTickets        BusTicket[]
+}
+
+model RefreshToken {
+  id        String    @id @default(cuid())
+  userId    String
+  tokenHash String    @unique
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model District {
+  id           String        @id @default(cuid())
+  name         Json
+  slug         String        @unique
+  division     String
+  lat          Float
+  lng          Float
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  deletedAt    DateTime?
+  destinations Destination[]
+  tripsFrom    BusTrip[]     @relation("TripFrom")
+  tripsTo      BusTrip[]     @relation("TripTo")
+}
+
+model Destination {
+  id              String        @id @default(cuid())
+  name            Json
+  slug            String        @unique
+  districtId      String
+  summary         Json
+  description     Json
+  coverImage      String?
+  gallery         String[]      @default([])
+  bestTime        Json?
+  avgBudgetPerDay Int           @default(0)
+  lat             Float
+  lng             Float
+  isFeatured      Boolean       @default(false)
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+  deletedAt       DateTime?
+  district        District      @relation(fields: [districtId], references: [id])
+  attractions     Attraction[]
+  famousFoods     FamousFood[]
+  hotels          Hotel[]
+  restaurants     Restaurant[]
+  homeKitchens    HomeKitchen[]
+
+  @@index([districtId])
+}
+
+model Attraction {
+  id            String      @id @default(cuid())
+  destinationId String
+  name          Json
+  description   Json
+  type          String
+  entryFee      Int         @default(0)
+  openHours     String?
+  image         String?
+  lat           Float
+  lng           Float
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+  deletedAt     DateTime?
+  destination   Destination @relation(fields: [destinationId], references: [id])
+
+  @@index([destinationId])
+}
+
+model FamousFood {
+  id            String      @id @default(cuid())
+  destinationId String
+  name          Json
+  description   Json
+  image         String?
+  priceRange    String?
+  spots         Json        @default("[]")
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+  deletedAt     DateTime?
+  destination   Destination @relation(fields: [destinationId], references: [id])
+
+  @@index([destinationId])
+}
+
+model Hotel {
+  id            String         @id @default(cuid())
+  ownerId       String
+  destinationId String
+  name          Json
+  slug          String         @unique
+  description   Json
+  address       String
+  lat           Float
+  lng           Float
+  starRating    Int            @default(3)
+  amenities     String[]       @default([])
+  images        String[]       @default([])
+  videos        String[]       @default([])
+  checkInTime   String         @default("14:00")
+  checkOutTime  String         @default("12:00")
+  phone         String?
+  avgRating     Float          @default(0)
+  status        ListingStatus  @default(PENDING)
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  deletedAt     DateTime?
+  destination   Destination    @relation(fields: [destinationId], references: [id])
+  rooms         Room[]
+  bookings      HotelBooking[]
+
+  @@index([destinationId, status])
+  @@index([ownerId])
+}
+
+model Room {
+  id            String         @id @default(cuid())
+  ownerId       String
+  hotelId       String
+  title         Json
+  type          String
+  capacity      Int
+  bedCount      Int            @default(1)
+  pricePerNight Int
+  totalUnits    Int            @default(1)
+  amenities     String[]       @default([])
+  images        String[]       @default([])
+  videos        String[]       @default([])
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  deletedAt     DateTime?
+  hotel         Hotel          @relation(fields: [hotelId], references: [id])
+  bookings      HotelBooking[]
+
+  @@index([hotelId])
+}
+
+model HotelBooking {
+  id             String        @id @default(cuid())
+  userId         String
+  hotelId        String
+  roomId         String
+  ownerId        String
+  checkIn        DateTime      @db.Date
+  checkOut       DateTime      @db.Date
+  units          Int           @default(1)
+  guests         Int
+  nightlyPrice   Int
+  totalAmount    Int
+  guestName      String
+  guestPhone     String
+  status         BookingStatus @default(CONFIRMED)
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+  deletedAt      DateTime?
+  user           User          @relation(fields: [userId], references: [id])
+  hotel          Hotel         @relation(fields: [hotelId], references: [id])
+  room           Room          @relation(fields: [roomId], references: [id])
+
+  @@index([roomId, checkIn, checkOut])
+  @@index([userId])
+  @@index([ownerId])
+}
+
+model Restaurant {
+  id               String        @id @default(cuid())
+  ownerId          String
+  destinationId    String
+  name             Json
+  slug             String        @unique
+  description      Json
+  address          String
+  lat              Float
+  lng              Float
+  cuisine          String[]      @default([])
+  openHours        String        @default("10:00-22:00")
+  deliveryRadiusKm Float         @default(5)
+  images           String[]      @default([])
+  phone            String?
+  avgRating        Float         @default(0)
+  status           ListingStatus @default(PENDING)
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+  deletedAt        DateTime?
+  destination      Destination   @relation(fields: [destinationId], references: [id])
+  menuItems        MenuItem[]
+
+  @@index([destinationId, status])
+  @@index([ownerId])
+}
+
+model MenuItem {
+  id            String     @id @default(cuid())
+  ownerId       String
+  restaurantId  String
+  name          Json
+  category      String     @default("Main")
+  price         Int
+  image         String?
+  isAvailable   Boolean    @default(true)
+  todayDate     DateTime?  @db.Date
+  todayPortions Int?
+  soldToday     Int        @default(0)
+  createdAt     DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
+  deletedAt     DateTime?
+  restaurant    Restaurant @relation(fields: [restaurantId], references: [id])
+
+  @@index([restaurantId])
+}
+
+model HomeKitchen {
+  id               String        @id @default(cuid())
+  ownerId          String
+  destinationId    String
+  name             Json
+  slug             String        @unique
+  story            Json
+  address          String
+  lat              Float
+  lng              Float
+  deliveryRadiusKm Float         @default(3)
+  images           String[]      @default([])
+  phone            String?
+  avgRating        Float         @default(0)
+  status           ListingStatus @default(PENDING)
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+  deletedAt        DateTime?
+  destination      Destination   @relation(fields: [destinationId], references: [id])
+  dishes           Dish[]
+
+  @@index([destinationId, status])
+  @@index([ownerId])
+}
+
+model Dish {
+  id           String      @id @default(cuid())
+  ownerId      String
+  kitchenId    String
+  name         Json
+  mealType     String      @default("LUNCH")
+  price        Int
+  image        String?
+  date         DateTime    @db.Date
+  maxPortions  Int
+  soldPortions Int         @default(0)
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+  deletedAt    DateTime?
+  kitchen      HomeKitchen @relation(fields: [kitchenId], references: [id])
+
+  @@index([kitchenId, date])
+}
+
+model FoodOrder {
+  id              String      @id @default(cuid())
+  userId          String
+  vendorType      VendorType
+  vendorId        String
+  ownerId         String
+  vendorName      String
+  items           Json
+  deliveryAddress String
+  phone           String
+  note            String?
+  total           Int
+  paymentMethod   String      @default("COD")
+  status          OrderStatus @default(PLACED)
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+  deletedAt       DateTime?
+  user            User        @relation(fields: [userId], references: [id])
+
+  @@index([userId])
+  @@index([ownerId, status])
+}
+
+model BusOperator {
+  id            String        @id @default(cuid())
+  ownerId       String
+  name          String
+  slug          String        @unique
+  counterAddress String
+  phone         String
+  logo          String?
+  status        ListingStatus @default(PENDING)
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+  deletedAt     DateTime?
+  buses         Bus[]
+
+  @@index([ownerId])
+}
+
+model Bus {
+  id         String      @id @default(cuid())
+  ownerId    String
+  operatorId String
+  busNumber  String
+  type       String      @default("AC")
+  rows       Int         @default(10)
+  seatsPerRow Int        @default(4)
+  createdAt  DateTime    @default(now())
+  updatedAt  DateTime    @updatedAt
+  deletedAt  DateTime?
+  operator   BusOperator @relation(fields: [operatorId], references: [id])
+  trips      BusTrip[]
+
+  @@index([operatorId])
+}
+
+model BusTrip {
+  id             String          @id @default(cuid())
+  ownerId        String
+  busId          String
+  fromDistrictId String
+  toDistrictId   String
+  departureAt    DateTime
+  arrivalAt      DateTime
+  fare           Int
+  boardingPoint  String
+  droppingPoint  String
+  status         TripStatus      @default(SCHEDULED)
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+  deletedAt      DateTime?
+  bus            Bus             @relation(fields: [busId], references: [id])
+  fromDistrict   District        @relation("TripFrom", fields: [fromDistrictId], references: [id])
+  toDistrict     District        @relation("TripTo", fields: [toDistrictId], references: [id])
+  tickets        BusTicket[]
+  seats          BusTicketSeat[]
+
+  @@index([fromDistrictId, toDistrictId, departureAt])
+  @@index([ownerId])
+}
+
+model BusTicket {
+  id            String          @id @default(cuid())
+  pnr           String          @unique
+  userId        String
+  tripId        String
+  ownerId       String
+  passengerName String
+  phone         String
+  seats         String[]
+  fare          Int
+  total         Int
+  direction     TicketDirection @default(OUTBOUND)
+  status        BookingStatus   @default(CONFIRMED)
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+  deletedAt     DateTime?
+  user          User            @relation(fields: [userId], references: [id])
+  trip          BusTrip         @relation(fields: [tripId], references: [id])
+  seatRows      BusTicketSeat[]
+
+  @@index([userId])
+  @@index([tripId])
+}
+
+model BusTicketSeat {
+  id       String    @id @default(cuid())
+  tripId   String
+  ticketId String
+  seatNo   String
+  trip     BusTrip   @relation(fields: [tripId], references: [id])
+  ticket   BusTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+
+  @@unique([tripId, seatNo])
+}
+
+model KnowledgeDoc {
+  id        String    @id @default(cuid())
+  title     String
+  content   String
+  tags      String[]  @default([])
+  isActive  Boolean   @default(true)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+}
+
+model Setting {
+  id          String   @id @default(cuid())
+  key         String   @unique
+  value       Json
+  group       String
+  label       String
+  type        String   @default("text")
+  isSecret    Boolean  @default(false)
+  description String?
+  updatedAt   DateTime @updatedAt
+}
+
+model Log {
+  id         String   @id @default(cuid())
+  level      LogLevel
+  source     String
+  message    String
+  method     String?
+  path       String?
+  statusCode Int?
+  durationMs Int?
+  userId     String?
+  ip         String?
+  stack      String?
+  context    Json?
+  createdAt  DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([level, source])
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  adminId   String
+  action    String
+  entity    String
+  entityId  String
+  before    Json?
+  after     Json?
+  createdAt DateTime @default(now())
+
+  @@index([entity, entityId])
+}
