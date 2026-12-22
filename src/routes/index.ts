@@ -27,6 +27,7 @@ import { AdminRouter } from '../modules/admin/admin.router';
 import { MediaRouter } from '../modules/media/media.router';
 import { ChatbotRouter } from '../modules/chatbot/chatbot.router';
 import { InternalRouter } from '../modules/internal/internal.router';
+import { ChatActionRouter } from '../modules/chat-action/chat-action.router';
 import { TourPlanRouter } from '../modules/tour-plan/tour-plan.router';
 import { TravelMapRouter } from '../modules/travel-map/travel-map.router';
 import { ReviewRouter } from '../modules/review/review.router';
@@ -67,6 +68,7 @@ const routes: [string, Router][] = [
   ['/media', MediaRouter],
   ['/chatbot', ChatbotRouter],
   ['/internal', InternalRouter],
+  ['/chat-actions', ChatActionRouter],
 ];
 
 export const apiRouter = Router();

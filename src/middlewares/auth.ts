@@ -1,4 +1,5 @@
 import type { RequestHandler } from 'express';
+import { createHash, timingSafeEqual } from 'node:crypto';
 import jwt from 'jsonwebtoken';
 import type { Role } from '@prisma/client';
 import { env } from '../config/env';
@@ -41,7 +42,10 @@ export const role =
   };
 
 export const internalAuth: RequestHandler = (req, _res, next) => {
-  if (req.headers['x-internal-key'] !== env.INTERNAL_API_KEY) {
+  const sent = req.headers['x-internal-key'];
+  // compare digests so the check takes the same time whatever was sent
+  const digest = (v: string) => createHash('sha256').update(v).digest();
+  if (typeof sent !== 'string' || !timingSafeEqual(digest(sent), digest(env.INTERNAL_API_KEY))) {
     return next(new AppError(401, 'Invalid internal key', 'UNAUTHENTICATED'));
   }
   next();

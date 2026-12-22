@@ -132,6 +132,7 @@ model User {
   reviews           Review[]
   payments          Payment[]
   notifications     Notification[]
+  chatActions       ChatAction[]
 }
 
 model RefreshToken {
@@ -751,4 +752,39 @@ model Notification {
   user      User      @relation(fields: [userId], references: [id])
 
   @@index([userId, readAt])
+}
+
+enum ChatActionKind {
+  BUS_TICKET
+  HOTEL_BOOKING
+  TOUR_PLAN
+}
+
+enum ChatActionStatus {
+  PENDING
+  CONFIRMED
+  CANCELLED
+  EXPIRED
+  FAILED
+}
+
+/// A booking the assistant proposed. Nothing happens until the user confirms it in the UI.
+model ChatAction {
+  id        String           @id @default(cuid())
+  userId    String
+  kind      ChatActionKind
+  status    ChatActionStatus @default(PENDING)
+  payload   Json
+  summary   Json
+  total     Int              @default(0)
+  resultId  String?
+  error     String?
+  expiresAt DateTime
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
+  deletedAt DateTime?
+  user      User             @relation(fields: [userId], references: [id])
+
+  @@index([userId, status])
+  @@index([status])
 }
