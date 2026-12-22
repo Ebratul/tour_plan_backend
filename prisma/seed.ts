@@ -1,6 +1,6 @@
 import 'dotenv/config';
 import bcrypt from 'bcryptjs';
-import { PrismaClient, type Role } from '@prisma/client';
+import { Prisma, PrismaClient, type Role } from '@prisma/client';
 import { DISTRICTS } from './data/districts';
 
 const prisma = new PrismaClient();
@@ -48,6 +48,47 @@ async function main() {
   const seeded = (await prisma.destination.count()) > 0;
   if (!seeded) await seedContent({ hotelier: hotelier.id, chef: chef.id, cook: cook.id, busOwner: busOwner.id }, d);
   await seedShops(shopOwner.id);
+  await refreshDemo();
+}
+
+/**
+ * Keeps the demo usable on later days: rolls today's menu and home dishes forward
+ * and tops up bus trips so the next 10 days always have departures. Safe to rerun.
+ */
+async function refreshDemo() {
+  const today = todayDhaka();
+  const DAY = 86_400_000;
+
+  const menu = await prisma.menuItem.updateMany({ where: { deletedAt: null, todayDate: { not: null, lt: today } }, data: { todayDate: today, todayPortions: 40 } });
+
+  let dishes = 0;
+  for (const kitchen of await prisma.homeKitchen.findMany({ where: { deletedAt: null }, select: { id: true } })) {
+    if (await prisma.dish.count({ where: { kitchenId: kitchen.id, date: today, deletedAt: null } })) continue;
+    const last = await prisma.dish.findFirst({ where: { kitchenId: kitchen.id, deletedAt: null }, orderBy: { date: 'desc' }, select: { date: true } });
+    if (!last) continue;
+    const rows = await prisma.dish.findMany({ where: { kitchenId: kitchen.id, date: last.date, deletedAt: null } });
+    await prisma.dish.createMany({ data: rows.map(({ ownerId, kitchenId, name, mealType, price, image, maxPortions }) => ({ ownerId, kitchenId, name: name as Prisma.InputJsonValue, mealType, price, image, maxPortions, date: today })) });
+    dishes += rows.length;
+  }
+
+  let trips = 0;
+  const horizon = new Date(today.getTime() + 10 * DAY);
+  for (const bus of await prisma.bus.findMany({ where: { deletedAt: null }, select: { id: true } })) {
+    const latest = await prisma.busTrip.findFirst({ where: { busId: bus.id, deletedAt: null }, orderBy: { departureAt: 'desc' }, select: { departureAt: true } });
+    if (!latest || latest.departureAt >= horizon) continue;
+    const template = await prisma.busTrip.findMany({ where: { busId: bus.id, deletedAt: null, departureAt: { gt: new Date(latest.departureAt.getTime() - 2 * DAY) } } });
+    // the template covers the bus's last two days, so shifting it by whole 2-day steps tiles the calendar
+    const data = [];
+    for (let shift = 2; ; shift += 2) {
+      const batch = template.map((t) => ({ ...t, departureAt: new Date(t.departureAt.getTime() + shift * DAY), arrivalAt: new Date(t.arrivalAt.getTime() + shift * DAY) }));
+      if (batch.every((t) => t.departureAt >= horizon)) break;
+      for (const { ownerId, busId, fromDistrictId, toDistrictId, departureAt, arrivalAt, fare, boardingPoint, droppingPoint } of batch) {
+        if (departureAt > new Date() && departureAt < horizon) data.push({ ownerId, busId, fromDistrictId, toDistrictId, departureAt, arrivalAt, fare, boardingPoint, droppingPoint });
+      }
+    }
+    if (data.length) trips += (await prisma.busTrip.createMany({ data })).count;
+  }
+  console.log(`demo refreshed: menu ${menu.count}, dishes ${dishes}, trips ${trips}`);
 }
 
 /** Shops are seeded on their own so older databases get them too. */
