@@ -86,6 +86,7 @@ model User {
   hotelBookings     HotelBooking[]
   foodOrders        FoodOrder[]
   busTickets        BusTicket[]
+  shopOrders        ShopOrder[]
 }
 
 model RefreshToken {
@@ -138,6 +139,7 @@ model Destination {
   hotels          Hotel[]
   restaurants     Restaurant[]
   homeKitchens    HomeKitchen[]
+  shops           Shop[]
 
   @@index([districtId])
 }
@@ -230,26 +232,26 @@ model Room {
 }
 
 model HotelBooking {
-  id             String        @id @default(cuid())
-  userId         String
-  hotelId        String
-  roomId         String
-  ownerId        String
-  checkIn        DateTime      @db.Date
-  checkOut       DateTime      @db.Date
-  units          Int           @default(1)
-  guests         Int
-  nightlyPrice   Int
-  totalAmount    Int
-  guestName      String
-  guestPhone     String
-  status         BookingStatus @default(CONFIRMED)
-  createdAt      DateTime      @default(now())
-  updatedAt      DateTime      @updatedAt
-  deletedAt      DateTime?
-  user           User          @relation(fields: [userId], references: [id])
-  hotel          Hotel         @relation(fields: [hotelId], references: [id])
-  room           Room          @relation(fields: [roomId], references: [id])
+  id           String        @id @default(cuid())
+  userId       String
+  hotelId      String
+  roomId       String
+  ownerId      String
+  checkIn      DateTime      @db.Date
+  checkOut     DateTime      @db.Date
+  units        Int           @default(1)
+  guests       Int
+  nightlyPrice Int
+  totalAmount  Int
+  guestName    String
+  guestPhone   String
+  status       BookingStatus @default(CONFIRMED)
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  deletedAt    DateTime?
+  user         User          @relation(fields: [userId], references: [id])
+  hotel        Hotel         @relation(fields: [hotelId], references: [id])
+  room         Room          @relation(fields: [roomId], references: [id])
 
   @@index([roomId, checkIn, checkOut])
   @@index([userId])
@@ -370,36 +372,105 @@ model FoodOrder {
   @@index([ownerId, status])
 }
 
+model Shop {
+  id               String        @id @default(cuid())
+  ownerId          String
+  destinationId    String
+  name             Json
+  slug             String        @unique
+  description      Json
+  category         String        @default("Souvenir")
+  address          String
+  lat              Float
+  lng              Float
+  images           String[]      @default([])
+  phone            String?
+  deliveryRadiusKm Float         @default(5)
+  avgRating        Float         @default(0)
+  status           ListingStatus @default(PENDING)
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+  deletedAt        DateTime?
+  destination      Destination   @relation(fields: [destinationId], references: [id])
+  products         Product[]
+
+  @@index([destinationId, status])
+  @@index([ownerId])
+}
+
+model Product {
+  id          String    @id @default(cuid())
+  ownerId     String
+  shopId      String
+  name        Json
+  description Json
+  category    String    @default("General")
+  price       Int
+  stock       Int       @default(0)
+  images      String[]  @default([])
+  isActive    Boolean   @default(true)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  deletedAt   DateTime?
+  shop        Shop      @relation(fields: [shopId], references: [id])
+
+  @@index([shopId, isActive])
+  @@index([ownerId])
+}
+
+model ShopOrder {
+  id              String      @id @default(cuid())
+  userId          String
+  shopId          String
+  ownerId         String
+  shopName        String
+  items           Json
+  deliveryAddress String
+  phone           String
+  note            String?
+  total           Int
+  paymentMethod   String      @default("COD")
+  status          OrderStatus @default(PLACED)
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+  deletedAt       DateTime?
+  user            User        @relation(fields: [userId], references: [id])
+
+  @@index([userId])
+  @@index([ownerId, status])
+  @@index([shopId])
+}
+
 model BusOperator {
-  id            String        @id @default(cuid())
-  ownerId       String
-  name          String
-  slug          String        @unique
+  id             String        @id @default(cuid())
+  ownerId        String
+  name           String
+  slug           String        @unique
   counterAddress String
-  phone         String
-  logo          String?
-  status        ListingStatus @default(PENDING)
-  createdAt     DateTime      @default(now())
-  updatedAt     DateTime      @updatedAt
-  deletedAt     DateTime?
-  buses         Bus[]
+  phone          String
+  logo           String?
+  status         ListingStatus @default(PENDING)
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+  deletedAt      DateTime?
+  buses          Bus[]
 
   @@index([ownerId])
 }
 
 model Bus {
-  id         String      @id @default(cuid())
-  ownerId    String
-  operatorId String
-  busNumber  String
-  type       String      @default("AC")
-  rows       Int         @default(10)
-  seatsPerRow Int        @default(4)
-  createdAt  DateTime    @default(now())
-  updatedAt  DateTime    @updatedAt
-  deletedAt  DateTime?
-  operator   BusOperator @relation(fields: [operatorId], references: [id])
-  trips      BusTrip[]
+  id          String      @id @default(cuid())
+  ownerId     String
+  operatorId  String
+  busNumber   String
+  type        String      @default("AC")
+  rows        Int         @default(10)
+  seatsPerRow Int         @default(4)
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+  deletedAt   DateTime?
+  operator    BusOperator @relation(fields: [operatorId], references: [id])
+  trips       BusTrip[]
 
   @@index([operatorId])
 }

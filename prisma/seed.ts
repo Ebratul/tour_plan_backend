@@ -42,13 +42,57 @@ async function main() {
   const chef = await upsertUser('restaurant@tourplan.bd', 'Tanvir Hasan', 'RESTAURANT_OWNER', 'Vendor@123', '01711000003');
   const cook = await upsertUser('homecook@tourplan.bd', 'Ayesha Begum', 'HOME_COOK', 'Vendor@123', '01711000004');
   const busOwner = await upsertUser('bus@tourplan.bd', 'Rafiq Ahmed', 'BUS_OPERATOR', 'Vendor@123', '01711000005');
-  await upsertUser('shop@tourplan.bd', 'Mitu Akter', 'SHOP_OWNER', 'Vendor@123', '01711000006');
+  const shopOwner = await upsertUser('shop@tourplan.bd', 'Mitu Akter', 'SHOP_OWNER', 'Vendor@123', '01711000006');
   console.log(`admin: ${admin.email}`);
 
-  if (await prisma.destination.count()) {
-    console.log('content already seeded, skipping demo listings');
-    return;
+  const seeded = (await prisma.destination.count()) > 0;
+  if (!seeded) await seedContent({ hotelier: hotelier.id, chef: chef.id, cook: cook.id, busOwner: busOwner.id }, d);
+  await seedShops(shopOwner.id);
+}
+
+/** Shops are seeded on their own so older databases get them too. */
+async function seedShops(ownerId: string) {
+  if (await prisma.shop.count()) return;
+  const cox = await prisma.destination.findUnique({ where: { slug: 'coxs-bazar' } });
+  if (!cox) return;
+  const shops = [
+    {
+      slug: 'burmese-market-crafts', name: L('Burmese Market Crafts', 'বার্মিজ মার্কেট ক্রাফটস'), category: 'Handicraft',
+      description: L('Rakhine handloom, wooden crafts and shell souvenirs from the Burmese Market.', 'বার্মিজ মার্কেটের রাখাইন তাঁত, কাঠের কারুকাজ আর ঝিনুকের স্যুভেনির।'),
+      address: 'Burmese Market, Cox\'s Bazar', lat: 21.4419, lng: 91.9763,
+      products: [
+        ['Rakhine handloom shawl', 'রাখাইন তাঁতের শাল', 'Clothing', 1200, 15],
+        ['Shell wind chime', 'ঝিনুকের উইন্ড চাইম', 'Souvenir', 350, 40],
+        ['Wooden boat model', 'কাঠের নৌকার মডেল', 'Souvenir', 650, 12],
+        ['Burmese pickle (tamarind)', 'বার্মিজ আচার (তেঁতুল)', 'Food', 180, 60],
+      ],
+    },
+    {
+      slug: 'kolatoli-dry-fish-house', name: L('Kolatoli Dry Fish House', 'কলাতলী শুঁটকি ঘর'), category: 'Dry fish',
+      description: L('Clean, vacuum packed dry fish from Nazirartek, ready to carry home on the bus.', 'নাজিরারটেকের পরিষ্কার, ভ্যাকুয়াম প্যাক শুঁটকি, বাসে বাড়ি নেওয়ার উপযোগী।'),
+      address: 'Kolatoli Road, Cox\'s Bazar', lat: 21.4185, lng: 92.0102,
+      products: [
+        ['Loitta shutki 500 g', 'লইট্টা শুঁটকি ৫০০ গ্রাম', 'Dry fish', 450, 30],
+        ['Chhuri shutki 500 g', 'ছুরি শুঁটকি ৫০০ গ্রাম', 'Dry fish', 600, 25],
+        ['Dried shrimp 250 g', 'চিংড়ি শুঁটকি ২৫০ গ্রাম', 'Dry fish', 520, 20],
+        ['Shutki bhorta mix', 'শুঁটকি ভর্তা মিক্স', 'Food', 220, 0],
+      ],
+    },
+  ] as const;
+  for (const s of shops) {
+    await prisma.shop.create({
+      data: {
+        ownerId, destinationId: cox.id, slug: s.slug, name: s.name, description: s.description, category: s.category, address: s.address, lat: s.lat, lng: s.lng,
+        phone: '01711000006', status: 'APPROVED', avgRating: 4.5, images: s.slug.includes('dry') ? [IMG.shutki] : [],
+        products: { create: s.products.map(([en, bn, category, price, stock]) => ({ ownerId, name: L(en, bn), description: L(en, bn), category, price, stock, images: en.includes('shutki') || en.includes('shrimp') ? [IMG.shutki] : [] })) },
+      },
+    });
   }
+  console.log('shops seeded');
+}
+
+async function seedContent(owners: { hotelier: string; chef: string; cook: string; busOwner: string }, d: Record<string, string>) {
+  const { hotelier, chef, cook, busOwner } = { hotelier: { id: owners.hotelier }, chef: { id: owners.chef }, cook: { id: owners.cook }, busOwner: { id: owners.busOwner } };
 
   // ---------- destinations
   const dest = async (data: Parameters<typeof prisma.destination.create>[0]['data']) => prisma.destination.create({ data });

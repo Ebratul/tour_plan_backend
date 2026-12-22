@@ -1,0 +1,99 @@
+import type { OrderStatus, Prisma } from '@prisma/client';
+import { prisma } from '../../config/prisma';
+import { AppError } from '../../utils/AppError';
+import { buildCrud, isAdmin, type ListQuery } from '../../utils/crud';
+import type { AuthUser } from '../../types/express';
+import { NEXT_STATUS, type CreateShopOrderInput, type ShopOrderItemSnapshot } from './shop-order.interface';
+
+type Tx = Prisma.TransactionClient;
+
+const crud = buildCrud({
+  model: 'shopOrder',
+  label: 'Shop order',
+  plainSearch: ['shopName', 'phone', 'deliveryAddress'],
+  filters: ['status', 'shopId'],
+  sortable: ['createdAt', 'total'],
+  privateRead: true,
+  include: { user: { select: { id: true, name: true } } },
+});
+
+const nameEn = (n: unknown) => (n as { en: string }).en;
+
+const mergeItems = (items: CreateShopOrderInput['items']) => {
+  const map = new Map<string, number>();
+  for (const i of items) map.set(i.productId, (map.get(i.productId) ?? 0) + i.qty);
+  return [...map].map(([productId, qty]) => ({ productId, qty }));
+};
+
+/** Take stock with a conditional decrement so two buyers can never oversell. */
+const reserve = async (tx: Tx, shopId: string, items: { productId: string; qty: number }[]) => {
+  const rows = await tx.product.findMany({ where: { id: { in: items.map((i) => i.productId) }, deletedAt: null } });
+  const snapshots: ShopOrderItemSnapshot[] = [];
+  for (const { productId, qty } of items) {
+    const row = rows.find((r) => r.id === productId);
+    if (!row || !row.isActive) throw new AppError(404, 'A product in your cart is no longer sold', 'NOT_FOUND');
+    if (row.shopId !== shopId) throw new AppError(400, 'All products must come from the same shop', 'MULTI_VENDOR_CART');
+    const { count } = await tx.product.updateMany({ where: { id: productId, stock: { gte: qty } }, data: { stock: { decrement: qty } } });
+    if (count !== 1) throw new AppError(409, row.stock > 0 ? `Only ${row.stock} of ${nameEn(row.name)} left` : `${nameEn(row.name)} is out of stock`, 'OUT_OF_STOCK');
+    snapshots.push({ productId, name: row.name as unknown as ShopOrderItemSnapshot['name'], price: row.price, qty, subtotal: row.price * qty });
+  }
+  return snapshots;
+};
+
+const release = async (tx: Tx, items: Prisma.JsonValue) => {
+  for (const i of items as unknown as ShopOrderItemSnapshot[]) {
+    await tx.product.updateMany({ where: { id: i.productId }, data: { stock: { increment: i.qty } } });
+  }
+};
+
+export const ShopOrderService = {
+  ...crud,
+
+  async create(input: CreateShopOrderInput, user: AuthUser) {
+    const shop = await prisma.shop.findFirst({ where: { id: input.shopId, deletedAt: null, status: 'APPROVED' } });
+    if (!shop) throw new AppError(404, 'Shop not found', 'NOT_FOUND');
+    const items = mergeItems(input.items);
+    return prisma.$transaction(async (tx) => {
+      const snapshots = await reserve(tx, shop.id, items);
+      return tx.shopOrder.create({
+        data: {
+          userId: user.id,
+          shopId: shop.id,
+          ownerId: shop.ownerId,
+          shopName: nameEn(shop.name),
+          items: snapshots as unknown as Prisma.InputJsonValue,
+          deliveryAddress: input.deliveryAddress,
+          phone: input.phone,
+          note: input.note,
+          total: snapshots.reduce((s, i) => s + i.subtotal, 0),
+        },
+      });
+    });
+  },
+
+  listMy: (q: ListQuery, user: AuthUser) => crud.list(q, user, { userId: user.id }, true),
+
+  async updateStatus(id: string, status: OrderStatus, user: AuthUser) {
+    const order = await prisma.shopOrder.findFirst({ where: { id, deletedAt: null } });
+    if (!order) throw new AppError(404, 'Order not found', 'NOT_FOUND');
+    if (!isAdmin(user) && order.ownerId !== user.id) throw new AppError(403, 'This order is not for your shop', 'NOT_OWNER');
+    if (!isAdmin(user) && !NEXT_STATUS[order.status]?.includes(status)) {
+      throw new AppError(422, `Cannot move order from ${order.status} to ${status}`, 'INVALID_TRANSITION');
+    }
+    return prisma.$transaction(async (tx) => {
+      if (status === 'CANCELLED' && order.status !== 'CANCELLED') await release(tx, order.items);
+      return tx.shopOrder.update({ where: { id }, data: { status } });
+    });
+  },
+
+  async cancel(id: string, user: AuthUser) {
+    const order = await prisma.shopOrder.findFirst({ where: { id, deletedAt: null } });
+    if (!order) throw new AppError(404, 'Order not found', 'NOT_FOUND');
+    if (order.userId !== user.id && order.ownerId !== user.id && !isAdmin(user)) throw new AppError(403, 'This order is not yours', 'NOT_OWNER');
+    if (!['PLACED', 'ACCEPTED'].includes(order.status)) throw new AppError(422, 'The shop has packed this order. It cannot be cancelled now', 'CANNOT_CANCEL');
+    return prisma.$transaction(async (tx) => {
+      await release(tx, order.items);
+      return tx.shopOrder.update({ where: { id }, data: { status: 'CANCELLED' } });
+    });
+  },
+};

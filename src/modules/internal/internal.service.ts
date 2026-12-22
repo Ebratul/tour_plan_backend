@@ -15,7 +15,7 @@ export const InternalService = {
   async knowledge(): Promise<KnowledgeChunkSource[]> {
     const live = { deletedAt: null };
     const approved = { deletedAt: null, status: 'APPROVED' as const };
-    const [destinations, attractions, foods, hotels, restaurants, kitchens, docs] = await Promise.all([
+    const [destinations, attractions, foods, hotels, restaurants, kitchens, docs, shops] = await Promise.all([
       prisma.destination.findMany({ where: live, include: { district: true } }),
       prisma.attraction.findMany({ where: live, include: { destination: true } }),
       prisma.famousFood.findMany({ where: live, include: { destination: true } }),
@@ -23,6 +23,7 @@ export const InternalService = {
       prisma.restaurant.findMany({ where: approved, include: { destination: true, menuItems: { where: live } } }),
       prisma.homeKitchen.findMany({ where: approved, include: { destination: true } }),
       prisma.knowledgeDoc.findMany({ where: { ...live, isActive: true } }),
+      prisma.shop.findMany({ where: approved, include: { destination: true, products: { where: { ...live, isActive: true } } } }),
     ]);
     return [
       ...destinations.map((d) => ({
@@ -48,6 +49,10 @@ export const InternalService = {
       ...kitchens.map((k) => ({
         id: k.id, type: 'kitchen' as const, title: both(k.name), href: `/food/kitchens/${k.slug}`,
         text: `Homemade food kitchen ${both(k.name)} at ${k.address}, ${both(k.destination.name)}. ${both(k.story)} Delivers within ${k.deliveryRadiusKm} km.`,
+      })),
+      ...shops.map((s) => ({
+        id: s.id, type: 'shop' as const, title: both(s.name), href: `/shops/${s.slug}`,
+        text: `Shop ${both(s.name)} (${s.category}) at ${s.address}, ${both(s.destination.name)}. ${both(s.description)} Products: ${s.products.map((p) => `${both(p.name)} ${p.price} BDT${p.stock > 0 ? '' : ' (out of stock)'}`).join('; ')}.`,
       })),
       ...docs.map((d) => ({ id: d.id, type: 'doc' as const, title: d.title, text: `${d.title}\n${d.content}` })),
     ];

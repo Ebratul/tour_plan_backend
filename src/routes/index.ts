@@ -13,6 +13,9 @@ import { MenuItemRouter } from '../modules/menu-item/menu-item.router';
 import { HomeKitchenRouter } from '../modules/home-kitchen/home-kitchen.router';
 import { DishRouter } from '../modules/dish/dish.router';
 import { FoodOrderRouter } from '../modules/food-order/food-order.router';
+import { ShopRouter } from '../modules/shop/shop.router';
+import { ProductRouter } from '../modules/product/product.router';
+import { ShopOrderRouter } from '../modules/shop-order/shop-order.router';
 import { BusOperatorRouter } from '../modules/bus-operator/bus-operator.router';
 import { BusRouter } from '../modules/bus/bus.router';
 import { BusTripRouter } from '../modules/bus-trip/bus-trip.router';
@@ -40,6 +43,9 @@ const routes: [string, Router][] = [
   ['/home-kitchens', HomeKitchenRouter],
   ['/dishes', DishRouter],
   ['/food-orders', FoodOrderRouter],
+  ['/shops', ShopRouter],
+  ['/products', ProductRouter],
+  ['/shop-orders', ShopOrderRouter],
   ['/bus-operators', BusOperatorRouter],
   ['/buses', BusRouter],
   ['/bus-trips', BusTripRouter],
