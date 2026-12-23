@@ -31,6 +31,8 @@ import { ChatActionRouter } from '../modules/chat-action/chat-action.router';
 import { TourPlanRouter } from '../modules/tour-plan/tour-plan.router';
 import { TravelMapRouter } from '../modules/travel-map/travel-map.router';
 import { ReviewRouter } from '../modules/review/review.router';
+import { ForumTopicRouter } from '../modules/forum-topic/forum-topic.router';
+import { ForumReplyRouter } from '../modules/forum-reply/forum-reply.router';
 import { PaymentRouter } from '../modules/payment/payment.router';
 import { NotificationRouter } from '../modules/notification/notification.router';
 
@@ -59,6 +61,8 @@ const routes: [string, Router][] = [
   ['/tour-plans', TourPlanRouter],
   ['/travel-map', TravelMapRouter],
   ['/reviews', ReviewRouter],
+  ['/forum-topics', ForumTopicRouter],
+  ['/forum-replies', ForumReplyRouter],
   ['/payments', PaymentRouter],
   ['/notifications', NotificationRouter],
   ['/knowledge', KnowledgeRouter],

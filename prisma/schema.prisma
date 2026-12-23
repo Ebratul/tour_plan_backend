@@ -105,6 +105,17 @@ enum PaymentStatus {
   REFUND_PENDING
 }
 
+enum ForumKind {
+  QUESTION
+  TRIP
+}
+
+enum ForumStatus {
+  OPEN
+  CLOSED
+  HIDDEN
+}
+
 enum LogLevel {
   DEBUG
   INFO
@@ -136,6 +147,9 @@ model User {
   payments          Payment[]
   notifications     Notification[]
   chatActions       ChatAction[]
+  forumTopics       ForumTopic[]
+  forumReplies      ForumReply[]
+  forumMemberships  ForumMember[]
 }
 
 model RefreshToken {
@@ -194,6 +208,7 @@ model Destination {
   restaurants     Restaurant[]
   homeKitchens    HomeKitchen[]
   shops           Shop[]
+  forumTopics     ForumTopic[]
   tourPlans       TourPlan[]
 
   @@index([districtId])
@@ -798,4 +813,62 @@ model ChatAction {
 
   @@index([userId, status])
   @@index([status])
+}
+
+/// Forum: travel questions and "travel together" trips people can join.
+model ForumTopic {
+  id              String        @id @default(cuid())
+  userId          String
+  kind            ForumKind     @default(QUESTION)
+  title           String
+  body            String
+  destinationId   String?
+  startDate       DateTime?     @db.Date
+  endDate         DateTime?     @db.Date
+  spots           Int?
+  budgetPerPerson Int?
+  status          ForumStatus   @default(OPEN)
+  isPinned        Boolean       @default(false)
+  replyCount      Int           @default(0)
+  memberCount     Int           @default(0)
+  lastPostAt      DateTime      @default(now())
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+  deletedAt       DateTime?
+  user            User          @relation(fields: [userId], references: [id])
+  destination     Destination?  @relation(fields: [destinationId], references: [id])
+  replies         ForumReply[]
+  members         ForumMember[]
+
+  @@index([userId])
+  @@index([destinationId])
+  @@index([kind, status])
+  @@index([isPinned, lastPostAt])
+}
+
+model ForumReply {
+  id        String     @id @default(cuid())
+  topicId   String
+  userId    String
+  body      String
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+  deletedAt DateTime?
+  topic     ForumTopic @relation(fields: [topicId], references: [id])
+  user      User       @relation(fields: [userId], references: [id])
+
+  @@index([topicId, createdAt])
+  @@index([userId])
+}
+
+model ForumMember {
+  id        String     @id @default(cuid())
+  topicId   String
+  userId    String
+  createdAt DateTime   @default(now())
+  topic     ForumTopic @relation(fields: [topicId], references: [id])
+  user      User       @relation(fields: [userId], references: [id])
+
+  @@unique([topicId, userId])
+  @@index([userId])
 }

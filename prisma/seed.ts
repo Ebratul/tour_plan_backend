@@ -51,7 +51,53 @@ async function main() {
   await seedShops(shopOwner.id);
   await seedGuide(hotelier.id, busOwner.id, d);
   await tagDestinations();
+  await seedForum();
   await refreshDemo();
+}
+
+/** A few demo forum topics so the community page has something to read. Runs once. */
+async function seedForum() {
+  if ((await prisma.forumTopic.count()) > 0) return;
+  const tourist = await prisma.user.findUniqueOrThrow({ where: { email: 'tourist@tourplan.bd' } });
+  const arif = await upsertUser('arif@tourplan.bd', 'Arif Hossain', 'TOURIST', 'Tourist@123', '01711000007');
+  const sadia = await upsertUser('sadia@tourplan.bd', 'Sadia Islam', 'TOURIST', 'Tourist@123', '01711000008');
+  const dest = Object.fromEntries((await prisma.destination.findMany({ select: { id: true, slug: true } })).map((x) => [x.slug, x.id]));
+  const day = (n: number) => {
+    const t = new Date();
+    return new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth(), t.getUTCDate() + n));
+  };
+  const hoursAgo = (h: number) => new Date(Date.now() - h * 3_600_000);
+
+  type Seed = {
+    by: string; kind: 'QUESTION' | 'TRIP'; title: string; body: string; slug?: string;
+    start?: number; end?: number; spots?: number; budget?: number; pinned?: boolean;
+    replies?: [string, string][]; members?: string[]; ago: number;
+  };
+  const topics: Seed[] = [
+    { by: tourist.id, kind: 'TRIP', slug: 'sajek-valley', title: 'Sajek trip from Dhaka, 3 days, looking for 4 more', body: 'Planning a budget trip to Sajek by night bus. We will share a jeep from Khagrachari and stay in a cottage at Ruilui. Students and working people welcome.', start: 12, end: 14, spots: 4, budget: 6500, members: [arif.id], replies: [[arif.id, 'Count me in. Can we also see Alutila cave on the way back?'], [tourist.id, 'Yes, it is on the route. Added to the plan.']], ago: 2 },
+    { by: sadia.id, kind: 'TRIP', slug: 'sreemangal', title: 'Weekend in Sreemangal tea gardens', body: 'Friday morning train from Dhaka, back Saturday night. Lawachara forest walk, seven-layer tea and Madhabpur lake. Sharing a resort room.', start: 5, end: 6, spots: 3, budget: 4500, replies: [[tourist.id, 'Which resort are you thinking of?']], ago: 5 },
+    { by: arif.id, kind: 'QUESTION', slug: 'coxs-bazar', title: 'Best time to visit Saint Martin\'s Island?', body: 'Ships run only in winter, right? Which month is calm and not too crowded? Is one night on the island enough?', replies: [[sadia.id, 'November to February. Go on a weekday, weekends are packed.'], [tourist.id, 'One night is enough for the island; add Chera Dwip by van in the morning.']], ago: 8, pinned: true },
+    { by: tourist.id, kind: 'QUESTION', slug: 'sylhet', title: 'Ratargul swamp forest in dry season?', body: 'Is it worth going in March, or is there no water then? Any other place near Sylhet city you would suggest instead?', replies: [[arif.id, 'Water is low after January. Go to Jaflong or Bholaganj Sada Pathor instead.']], ago: 20 },
+    { by: sadia.id, kind: 'QUESTION', title: 'Safe for a solo female traveller in Bandarban?', body: 'I want to go to Nilgiri and Boga Lake alone. Is it safe, and do I need a guide or permission?', ago: 30 },
+  ];
+
+  for (const t of topics) {
+    const created = await prisma.forumTopic.create({
+      data: {
+        userId: t.by, kind: t.kind, title: t.title, body: t.body,
+        destinationId: t.slug ? dest[t.slug] ?? null : null,
+        startDate: t.start != null ? day(t.start) : null, endDate: t.end != null ? day(t.end) : null,
+        spots: t.spots ?? null, budgetPerPerson: t.budget ?? null, isPinned: !!t.pinned,
+        createdAt: hoursAgo(t.ago), lastPostAt: hoursAgo(t.ago - (t.replies?.length ?? 0) * 0.5),
+        replyCount: t.replies?.length ?? 0, memberCount: t.members?.length ?? 0,
+      },
+    });
+    for (const [i, [userId, body]] of (t.replies ?? []).entries()) {
+      await prisma.forumReply.create({ data: { topicId: created.id, userId, body, createdAt: hoursAgo(t.ago - (i + 1) * 0.5) } });
+    }
+    for (const userId of t.members ?? []) await prisma.forumMember.create({ data: { topicId: created.id, userId } });
+  }
+  console.log(`forum: ${topics.length} topics`);
 }
 
 /**
