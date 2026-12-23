@@ -59,7 +59,7 @@ export const GUIDE: GuidePlace[] = [
   },
   {
     slug: 'bandarban', district: 'bandarban', name: ['Bandarban', 'বান্দরবান'], lat: 22.1953, lng: 92.2184, budget: 3800, featured: true,
-    cover: `${W}/b/b0/Bandarban_City_02.jpg/1280px-Bandarban_City_02.jpg`,
+    cover: `${W}/4/47/Nilgiri%2C_Bandarban%2C_Bangladesh.jpg/1280px-Nilgiri%2C_Bandarban%2C_Bangladesh.jpg`,
     summary: ['Green hills, clouds you can touch and waterfalls.', 'সবুজ পাহাড়, হাতের কাছে মেঘ আর ঝর্ণা।'],
     description: ['Nilgiri, Nilachol, Boga Lake and the golden temple.', 'নীলগিরি, নীলাচল, বগা লেক আর স্বর্ণমন্দির।'],
     bestTime: ['October to February', 'অক্টোবর থেকে ফেব্রুয়ারি'],
