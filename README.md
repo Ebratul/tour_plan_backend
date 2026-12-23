@@ -49,7 +49,7 @@ Modules: auth, user, district, destination, attraction, famous-food, hotel, room
 |---|---|
 | `npm run dev` | watch mode |
 | `npm run build && npm start` | production |
-| `npm test` | Vitest + Supertest (83 tests, see `docs/test-report.md` in the planning folder) |
+| `npm test` | Vitest + Supertest (88 tests, see `docs/test-report.md` in the planning folder) |
 | `npm run typecheck` | TypeScript |
 | `npm run seed` | demo data |
 

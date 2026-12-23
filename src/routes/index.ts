@@ -30,6 +30,7 @@ import { InternalRouter } from '../modules/internal/internal.router';
 import { ChatActionRouter } from '../modules/chat-action/chat-action.router';
 import { TourPlanRouter } from '../modules/tour-plan/tour-plan.router';
 import { TravelMapRouter } from '../modules/travel-map/travel-map.router';
+import { DistanceRouter } from '../modules/distance/distance.router';
 import { ReviewRouter } from '../modules/review/review.router';
 import { ForumTopicRouter } from '../modules/forum-topic/forum-topic.router';
 import { ForumReplyRouter } from '../modules/forum-reply/forum-reply.router';
@@ -60,6 +61,7 @@ const routes: [string, Router][] = [
   ['/bus-tickets', BusTicketRouter],
   ['/tour-plans', TourPlanRouter],
   ['/travel-map', TravelMapRouter],
+  ['/distance', DistanceRouter],
   ['/reviews', ReviewRouter],
   ['/forum-topics', ForumTopicRouter],
   ['/forum-replies', ForumReplyRouter],
