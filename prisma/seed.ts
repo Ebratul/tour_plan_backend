@@ -3,6 +3,7 @@ import bcrypt from 'bcryptjs';
 import { Prisma, PrismaClient, type Role } from '@prisma/client';
 import { DISTRICTS } from './data/districts';
 import { GUIDE } from './data/guide';
+import IMAGES from './data/images.json';
 
 const prisma = new PrismaClient();
 
@@ -53,7 +54,72 @@ async function main() {
   await tagDestinations();
   await seedForum();
   await seedStories();
+  await fillImages();
   await refreshDemo();
+}
+
+/**
+ * Fills empty photo fields from prisma/data/images.json (Wikimedia Commons / Wikipedia photos).
+ * Only empty fields are touched, so uploads by admins and vendors are never replaced. Safe to rerun.
+ * Places without a good match fall back to their destination's cover photo.
+ */
+async function fillImages() {
+  const en = (v: unknown) => (typeof v === 'string' ? v : (v as { en?: string } | null)?.en ?? '');
+  const img = IMAGES as unknown as {
+    destinations: Record<string, string>; attractions: Record<string, string>; foods: Record<string, string>;
+    menuItems: Record<string, string>; dishes: Record<string, string>; restaurants: Record<string, string[]>;
+    homeKitchens: Record<string, string[]>; shops: Record<string, string[]>; products: Record<string, string[]>; roomPool: string[];
+  };
+  const noImage = { OR: [{ image: null }, { image: '' }] };
+  let n = 0;
+  for (const [slug, url] of Object.entries(img.destinations)) {
+    n += (await prisma.destination.updateMany({ where: { slug, OR: [{ coverImage: null }, { coverImage: '' }] }, data: { coverImage: url } })).count;
+  }
+  const covers = new Map((await prisma.destination.findMany({ select: { id: true, coverImage: true } })).map((d) => [d.id, d.coverImage]));
+
+  for (const a of await prisma.attraction.findMany({ where: { deletedAt: null, ...noImage }, select: { id: true, name: true, destinationId: true } })) {
+    const url = img.attractions[en(a.name)] ?? covers.get(a.destinationId);
+    if (url) { await prisma.attraction.update({ where: { id: a.id }, data: { image: url } }); n++; }
+  }
+  for (const f of await prisma.famousFood.findMany({ where: { deletedAt: null, ...noImage }, select: { id: true, name: true } })) {
+    const url = img.foods[en(f.name)];
+    if (url) { await prisma.famousFood.update({ where: { id: f.id }, data: { image: url } }); n++; }
+  }
+  for (const m of await prisma.menuItem.findMany({ where: { deletedAt: null, ...noImage }, select: { id: true, name: true } })) {
+    const url = img.menuItems[en(m.name)];
+    if (url) { await prisma.menuItem.update({ where: { id: m.id }, data: { image: url } }); n++; }
+  }
+  for (const d of await prisma.dish.findMany({ where: { deletedAt: null, ...noImage }, select: { id: true, name: true } })) {
+    const url = img.dishes[en(d.name)];
+    if (url) { await prisma.dish.update({ where: { id: d.id }, data: { image: url } }); n++; }
+  }
+  const lists = [
+    ['restaurant', img.restaurants], ['homeKitchen', img.homeKitchens], ['shop', img.shops], ['product', img.products],
+  ] as const;
+  for (const [model, map] of lists) {
+    const delegate = prisma[model] as unknown as {
+      findMany(a: unknown): Promise<{ id: string; name: unknown }[]>; update(a: unknown): Promise<unknown>;
+    };
+    for (const r of await delegate.findMany({ where: { deletedAt: null, images: { isEmpty: true } }, select: { id: true, name: true } })) {
+      const urls = map[en(r.name)];
+      if (urls?.length) { await delegate.update({ where: { id: r.id }, data: { images: urls } }); n++; }
+    }
+  }
+  // Demo hotels: photos of the place they are in (cover + attractions), never of another real hotel.
+  for (const h of await prisma.hotel.findMany({ where: { deletedAt: null, images: { isEmpty: true } }, select: { id: true, destinationId: true } })) {
+    const nearby = await prisma.attraction.findMany({ where: { destinationId: h.destinationId, deletedAt: null, image: { not: null } }, select: { image: true }, take: 2, orderBy: { createdAt: 'asc' } });
+    const urls = [covers.get(h.destinationId), ...nearby.map((x) => x.image)].filter((u): u is string => !!u);
+    if (urls.length) { await prisma.hotel.update({ where: { id: h.id }, data: { images: [...new Set(urls)] } }); n++; }
+  }
+  // Rooms: generic bedroom photos, rotated so neighbouring rooms differ.
+  const pool = img.roomPool;
+  const rooms = await prisma.room.findMany({ where: { deletedAt: null, images: { isEmpty: true } }, select: { id: true }, orderBy: { createdAt: 'asc' } });
+  for (const [i, r] of rooms.entries()) {
+    if (!pool.length) break;
+    await prisma.room.update({ where: { id: r.id }, data: { images: [pool[i % pool.length]!, pool[(i + 1) % pool.length]!] } });
+    n++;
+  }
+  console.log(`images filled: ${n}`);
 }
 
 /** Demo travel stories (forum kind STORY) for the home page. Runs once. */
