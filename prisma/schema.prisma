@@ -181,6 +181,7 @@ model Destination {
   lat             Float
   lng             Float
   isFeatured      Boolean       @default(false)
+  tags            String[]      @default([])
   avgRating       Float         @default(0)
   reviewCount     Int           @default(0)
   createdAt       DateTime      @default(now())

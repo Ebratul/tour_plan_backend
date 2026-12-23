@@ -14,4 +14,5 @@ export const DestinationValidation = crudSchemas({
   lat,
   lng,
   isFeatured: z.coerce.boolean().default(false),
+  tags: z.array(z.string().trim().toLowerCase().min(1).max(30)).max(12).default([]),
 });

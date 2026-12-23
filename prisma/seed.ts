@@ -8,7 +8,7 @@ const prisma = new PrismaClient();
 
 const L = (en: string, bn: string) => ({ en, bn });
 const IMG = {
-  coxBeach: 'https://upload.wikimedia.org/wikipedia/commons/thumb/b/bc/At_the_beach_of_Cox%27s_Bazar_02.jpg/1280px-At_the_beach_of_Cox%27s_Bazar_02.jpg',
+  coxBeach: 'https://upload.wikimedia.org/wikipedia/commons/thumb/9/92/Cox%27s_Bazar_sea_beach_01.jpg/1280px-Cox%27s_Bazar_sea_beach_01.jpg',
   coxBeach2: 'https://upload.wikimedia.org/wikipedia/commons/thumb/9/92/Cox%27s_Bazar_sea_beach_01.jpg/1280px-Cox%27s_Bazar_sea_beach_01.jpg',
   seaView: 'https://upload.wikimedia.org/wikipedia/commons/thumb/8/81/Sea_Beach_View.jpg/1280px-Sea_Beach_View.jpg',
   hilsaCurry: 'https://upload.wikimedia.org/wikipedia/commons/thumb/3/3f/Hilsa_curry_with_aubergine_and_pumpkin.jpg/1280px-Hilsa_curry_with_aubergine_and_pumpkin.jpg',
@@ -50,6 +50,7 @@ async function main() {
   if (!seeded) await seedContent({ hotelier: hotelier.id, chef: chef.id, cook: cook.id, busOwner: busOwner.id }, d);
   await seedShops(shopOwner.id);
   await seedGuide(hotelier.id, busOwner.id, d);
+  await tagDestinations();
   await refreshDemo();
 }
 
@@ -442,3 +443,23 @@ main()
     process.exit(1);
   })
   .finally(() => prisma.$disconnect());
+
+/** Interest tags for the home page ("Trips by interest"). Only fills empty tags, so admin edits stay. */
+const DESTINATION_TAGS: Record<string, string[]> = {
+  'coxs-bazar': ['beach'], 'saint-martins-island': ['beach', 'island'], bandarban: ['hill', 'trek'], rangamati: ['hill', 'lake'],
+  'sajek-valley': ['hill'], khagrachari: ['hill', 'trek'], chattogram: ['city', 'beach'], sitakunda: ['hill', 'trek', 'waterfall'],
+  cumilla: ['heritage'], 'nijhum-dwip': ['island', 'wildlife'], chandpur: ['river'], 'old-dhaka': ['heritage', 'city'],
+  sonargaon: ['heritage'], 'nikli-haor': ['river', 'lake'], bhawal: ['forest', 'wildlife'], sylhet: ['tea', 'city'],
+  jaflong: ['river', 'hill'], sreemangal: ['tea', 'forest', 'wildlife'], 'tanguar-haor': ['river', 'lake', 'wildlife'], sundarbans: ['forest', 'wildlife', 'river'],
+  bagerhat: ['heritage'], kushtia: ['heritage', 'river'], kuakata: ['beach'], barishal: ['river'],
+  rajshahi: ['heritage', 'river', 'city'], mahasthangarh: ['heritage'], paharpur: ['heritage'], dinajpur: ['heritage'],
+  rangpur: ['heritage', 'city'], tetulia: ['tea', 'hill'], mymensingh: ['river', 'city'], birishiri: ['lake', 'hill'],
+};
+
+async function tagDestinations() {
+  let n = 0;
+  for (const [slug, tags] of Object.entries(DESTINATION_TAGS)) {
+    n += (await prisma.destination.updateMany({ where: { slug, tags: { isEmpty: true } }, data: { tags } })).count;
+  }
+  console.log(`tagged ${n} destinations`);
+}

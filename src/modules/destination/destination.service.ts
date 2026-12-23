@@ -12,7 +12,7 @@ const crud = buildCrud({
   defaultOrder: [{ isFeatured: 'desc' }, { createdAt: 'asc' }],
   ownerField: null,
   hasSlug: true,
-  include: { district: { select: { id: true, name: true, slug: true } } },
+  include: { district: { select: { id: true, name: true, slug: true, division: true } }, _count: { select: { attractions: { where: { deletedAt: null } }, hotels: { where: { status: 'APPROVED', deletedAt: null } } } } },
 });
 
 const approved = { status: 'APPROVED' as const, deletedAt: null };
