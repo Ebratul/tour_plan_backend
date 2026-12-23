@@ -112,6 +112,17 @@ describe('forum', () => {
     expect(after.body.data.memberCount).toBe(0);
   });
 
+  it('shares a story; stories are listed by kind and cannot be joined', async () => {
+    const story = await post(arif, { kind: 'STORY', title: 'A day at Ratargul', body: 'We rowed through the swamp forest at dawn.', startDate: ymd(1), spots: 3 });
+    expect(story.status).toBe(201);
+    created.push(story.body.data.id);
+    expect(story.body.data.spots).toBeNull();
+    const list = await request(app).get('/api/v1/forum-topics?kind=STORY&limit=100');
+    expect((list.body.data as { kind: string }[]).every((t) => t.kind === 'STORY')).toBe(true);
+    const join = await request(app).post(`/api/v1/forum-topics/${story.body.data.id}/join`).set('authorization', `Bearer ${tourist}`);
+    expect(join.body.errorCode).toBe('NOT_A_TRIP');
+  });
+
   it('admin hides a topic; the public no longer sees it, non-admins cannot hide', async () => {
     const id = created[1]!;
     expect((await request(app).patch(`/api/v1/forum-topics/${id}/status`).set('authorization', `Bearer ${arif}`).send({ status: 'HIDDEN' })).status).toBe(403);

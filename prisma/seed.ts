@@ -52,7 +52,26 @@ async function main() {
   await seedGuide(hotelier.id, busOwner.id, d);
   await tagDestinations();
   await seedForum();
+  await seedStories();
   await refreshDemo();
+}
+
+/** Demo travel stories (forum kind STORY) for the home page. Runs once. */
+async function seedStories() {
+  if ((await prisma.forumTopic.count({ where: { kind: 'STORY' } })) > 0) return;
+  const by = Object.fromEntries((await prisma.user.findMany({ where: { email: { in: ['tourist@tourplan.bd', 'arif@tourplan.bd', 'sadia@tourplan.bd'] } }, select: { id: true, email: true } })).map((u) => [u.email, u.id]));
+  const dest = Object.fromEntries((await prisma.destination.findMany({ select: { id: true, slug: true } })).map((x) => [x.slug, x.id]));
+  const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000);
+  const stories = [
+    { email: 'sadia@tourplan.bd', slug: 'sundarbans', ago: 3, title: 'Three days on a boat in the Sundarbans', body: 'We left Khulna at night and woke up inside the mangroves. Spotted deer at Kotka every morning, heard a tiger call once near Kochikhali, and ate fresh crab curry on deck.\n\nTip: book a launch with a forest guide and carry a power bank, there is no charging after the first day.' },
+    { email: 'arif@tourplan.bd', slug: 'bandarban', ago: 9, title: 'Nilgiri sunrise above the clouds', body: 'Took the chander gari from Bandarban town at 4 am. By the time we reached Nilgiri the valley was a sea of clouds and the sun came up behind Chimbuk.\n\nWear a jacket even in March, it is cold up there before eight.' },
+    { email: 'tourist@tourplan.bd', slug: 'kuakata', ago: 16, title: 'Sunrise and sunset on the same beach at Kuakata', body: 'Kuakata is one of the few beaches where you can watch both. We rented a motorbike to Gangamati for sunrise, spent the afternoon at the Rakhine market, and watched sunset from Lebur Char.\n\nThe night bus from Dhaka now crosses the Padma Bridge, so it takes about seven hours.' },
+  ];
+  for (const st of stories) {
+    if (!by[st.email]) continue;
+    await prisma.forumTopic.create({ data: { userId: by[st.email]!, kind: 'STORY', title: st.title, body: st.body, destinationId: dest[st.slug] ?? null, createdAt: daysAgo(st.ago), lastPostAt: daysAgo(st.ago) } });
+  }
+  console.log(`stories: ${stories.length}`);
 }
 
 /** A few demo forum topics so the community page has something to read. Runs once. */

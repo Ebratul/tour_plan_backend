@@ -11,7 +11,7 @@ export interface ForumListQuery {
   sortBy?: string;
   sortOrder?: 'asc' | 'desc';
   scope?: 'public' | 'mine' | 'admin';
-  kind?: 'QUESTION' | 'TRIP';
+  kind?: 'QUESTION' | 'TRIP' | 'STORY';
   destinationId?: string;
   status?: 'OPEN' | 'CLOSED' | 'HIDDEN';
   /** Only trips that have not started yet. */

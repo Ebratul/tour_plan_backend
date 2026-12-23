@@ -108,6 +108,7 @@ enum PaymentStatus {
 enum ForumKind {
   QUESTION
   TRIP
+  STORY
 }
 
 enum ForumStatus {
