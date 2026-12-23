@@ -11,6 +11,7 @@ const schema = z.object({
   JWT_REFRESH_EXPIRES_IN: z.string().default('7d'),
   CORS_ORIGINS: z.string().default('http://localhost:3000'),
   PUBLIC_URL: z.string().default('http://localhost:5000'),
+  CLIENT_URL: z.string().default('http://localhost:3000'),
   RAG_AGENT_URL: z.string().default('http://localhost:8000'),
   INTERNAL_API_KEY: z.string().min(16),
   ADMIN_EMAIL: z.string().default('admin@tourplan.bd'),

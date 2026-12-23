@@ -97,9 +97,12 @@ enum PaymentPurpose {
 }
 
 enum PaymentStatus {
+  PENDING
   PAID
   FAILED
+  CANCELLED
   REFUNDED
+  REFUND_PENDING
 }
 
 enum LogLevel {
@@ -729,6 +732,11 @@ model Payment {
   txnId          String         @unique
   idempotencyKey String?        @unique
   status         PaymentStatus  @default(PAID)
+  gatewayRef     String?
+  gatewayTxnId   String?
+  refundRef      String?
+  failureReason  String?
+  paidAt         DateTime?
   createdAt      DateTime       @default(now())
   updatedAt      DateTime       @updatedAt
   deletedAt      DateTime?
@@ -736,6 +744,8 @@ model Payment {
 
   @@index([userId])
   @@index([purpose, refId])
+  @@index([status])
+  @@index([gatewayRef])
 }
 
 model Notification {

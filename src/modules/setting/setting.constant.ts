@@ -39,6 +39,22 @@ export const SETTING_DEFINITIONS: SettingDefinition[] = [
   { key: 'log_retention_days', group: 'site', label: 'Keep logs for (days)', type: 'number', value: 30 },
   { key: 'max_stay_nights', group: 'booking', label: 'Max hotel stay (nights)', type: 'number', value: 30 },
   { key: 'max_seats_per_ticket', group: 'booking', label: 'Max seats per ticket', type: 'number', value: 6 },
+  { key: 'payment_demo_enabled', group: 'payment', label: 'Demo payment', type: 'boolean', value: true, description: 'Pays instantly without charging. Turn off once a real gateway works.' },
+  { key: 'sslcommerz_enabled', group: 'payment', label: 'SSLCommerz', type: 'boolean', value: false, description: 'Cards, bKash, Nagad, Rocket and banks through one checkout.' },
+  { key: 'sslcommerz_sandbox', group: 'payment', label: 'SSLCommerz sandbox', type: 'boolean', value: true, description: 'On: test money only. Off: live payments.' },
+  { key: 'sslcommerz_store_id', group: 'payment', label: 'SSLCommerz store ID', type: 'text', value: '' },
+  { key: 'sslcommerz_store_password', group: 'payment', label: 'SSLCommerz store password', type: 'secret', value: '' },
+  { key: 'bkash_enabled', group: 'payment', label: 'bKash', type: 'boolean', value: false, description: 'bKash Tokenized Checkout.' },
+  { key: 'bkash_base_url', group: 'payment', label: 'bKash API base URL', type: 'text', value: 'https://tokenized.sandbox.bka.sh/v2/tokenized-checkout', description: 'Sandbox by default. Use the live URL bKash gives you to take real money.' },
+  { key: 'bkash_username', group: 'payment', label: 'bKash username', type: 'text', value: '' },
+  { key: 'bkash_password', group: 'payment', label: 'bKash password', type: 'secret', value: '' },
+  { key: 'bkash_app_key', group: 'payment', label: 'bKash app key', type: 'text', value: '' },
+  { key: 'bkash_app_secret', group: 'payment', label: 'bKash app secret', type: 'secret', value: '' },
+  { key: 'storage_provider', group: 'storage', label: 'Where uploads are kept', type: 'select', value: 'local', options: ['local', 'cloudinary'], description: 'local: the API server disk. cloudinary: Cloudinary CDN.' },
+  { key: 'cloudinary_cloud_name', group: 'storage', label: 'Cloudinary cloud name', type: 'text', value: '' },
+  { key: 'cloudinary_api_key', group: 'storage', label: 'Cloudinary API key', type: 'text', value: '' },
+  { key: 'cloudinary_api_secret', group: 'storage', label: 'Cloudinary API secret', type: 'secret', value: '' },
+  { key: 'cloudinary_folder', group: 'storage', label: 'Cloudinary folder', type: 'text', value: 'tourplan' },
 ];
 
 export const PUBLIC_GROUPS = ['site', 'booking'];

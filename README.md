@@ -40,7 +40,8 @@ Modules: auth, user, district, destination, attraction, famous-food, hotel, room
 - Bookings and orders are transactional: room overlap check (serializable), unique `(tripId, seatNo)` for seats, conditional increments for food portions.
 - Logs: 4xx, 5xx and write requests go to the `Log` table. Admins read them at `GET /logs`. The frontend posts to `/logs/client` and the RAG agent posts to `/internal/logs`.
 - Assistant bookings (`/chat-actions`): the RAG agent can only *propose* a bus ticket, hotel booking or trip plan. Nothing is booked until the traveller presses Confirm; confirm runs the same service as the booking pages, as that user. Requests expire after 15 minutes.
-- Uploads: images (JPG/PNG/WEBP/AVIF ≤ 5 MB) and videos (MP4/WEBM ≤ 50 MB) are saved with a random name and an extension taken from the file type.
+- Uploads: images (JPG/PNG/WEBP/AVIF ≤ 5 MB) and videos (MP4/WEBM ≤ 50 MB) are saved with a random name and an extension taken from the file type. Admin › Settings › Image storage switches between the API disk and Cloudinary (cloud name, API key, secret, folder).
+- Payments: bKash Tokenized Checkout (v2) and SSLCommerz, each switched on with its keys in Admin › Settings › Payments, plus a demo method. The browser is sent to the gateway; on return the server confirms the payment itself (bKash execute/query, SSLCommerz validation API) and checks the amount before marking it paid. Cancelling a paid booking refunds through the same gateway; a refund it does not confirm shows as *Refund pending* for an admin. Set `PUBLIC_URL` (gateway callbacks) and `CLIENT_URL` (result page) to addresses the gateway and the traveller can reach.
 - Settings (`/settings`): the AI model, API key, embedding model, chunk size, max input and so on are edited from the admin panel. The RAG agent reads them from `/internal/ai-config`.
 
 ## Scripts
@@ -48,7 +49,7 @@ Modules: auth, user, district, destination, attraction, famous-food, hotel, room
 |---|---|
 | `npm run dev` | watch mode |
 | `npm run build && npm start` | production |
-| `npm test` | Vitest + Supertest (60 tests, see `docs/test-report.md` in the planning folder) |
+| `npm test` | Vitest + Supertest (72 tests, see `docs/test-report.md` in the planning folder) |
 | `npm run typecheck` | TypeScript |
 | `npm run seed` | demo data |
 

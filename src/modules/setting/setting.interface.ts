@@ -2,7 +2,7 @@ export type SettingType = 'text' | 'textarea' | 'number' | 'boolean' | 'secret' 
 
 export interface SettingDefinition {
   key: string;
-  group: 'ai' | 'embedding' | 'rag' | 'langsmith' | 'site' | 'booking';
+  group: 'ai' | 'embedding' | 'rag' | 'langsmith' | 'site' | 'booking' | 'payment' | 'storage';
   label: string;
   type: SettingType;
   value: string | number | boolean;
